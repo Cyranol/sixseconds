@@ -3,6 +3,9 @@ config_version=5
 [application]
 config/name="六秒延迟·独行 M3"
 run/main_scene="res://main.tscn"
+config/icon="res://signal.svg"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.031, 0.082, 0.133, 1)
 config/features=PackedStringArray("4.4", "GL Compatibility")
 
 [display]
