@@ -4,6 +4,23 @@ const C := preload("res://scripts/config.gd")
 
 # 每对十六进制字符表示一个笔画坐标，空格分笔。
 const STROKES := {
+	"最": "32c2c63632 34c4 18e8 383d 787e 3a7a 3c7c 1e7c 99d9bc8e 9abcee",
+	"画": "12e2 54b4bb5b54 57b7 848b 252eded5",
+	"面": "12e2 8275 25d5de2e25 656e a5ae 68a8 6bab",
+	"扫": "1464 414d3e2e 1967 73d3dd7d 78d8",
+	"视": "2143 1464391b 383e 386a 7972d2da a5aa8d6e b9bdcedeea",
+	"捕": "1464 414d3e2e 1967 63e3 a1ae c1d2 7e76d6ddce 79d9 7bdb",
+	"历": "1e2832e2 46d6ccbe9d 929a7d4e",
+	"史": "24d4d92924 8189795d2e 4a9dee",
+	"监": "2328 6168 9175 84e4 a5c8 3acace3e3a 6a6e 9a9e 1eee",
+	"控": "1454 313d2e1e 1957 91b3 6663e3e6 9668 b6e8 79d9 a9ae 6eee",
+	"打": "1464 414d3e2e 1967 72e2 a2ad9e7e",
+	"查": "14e4 8187 84561a 84b6ea 48b8bc4c48 4aba 2ede",
+	"看": "c132 35c5 17e7 7267491b 58c8ce5e58 5aca 5ccc",
+	"播": "1454 313d2e1e 1957 d162 7384 c5d3 65e5 a2a8 a568 a5e8 79d9de7e79 7bdb a9ae",
+	"拖": "1454 313d2e1e 1957 9166 84e4 67e5e9da a4ac 777d8edeea",
+	"差": "4254 b294 24d4 36c6 18e8 8488 584b1e 6aca 9a9e 4eee",
+	"格": "1565 414e 46291a 4669 a166 83d3a669 83a6e9 7adade7e7a",
 	"会": "167181e6 46b6 19e9 793edd aade",
 	"分": "613618 91b4e8 47c7bd9e8d 676a5c2e",
 	"综": "411555 621959 1d5b 91b3 6563e3e5 86c6 69e9 a9ad9e8d 8b6e cbee",

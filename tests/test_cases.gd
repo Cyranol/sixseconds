@@ -275,3 +275,21 @@ func test_open_spam_and_capture() -> bool:
 		return false
 	replay.advance(Vector2.ZERO, [], false, true)
 	return replay.deadline == 0 and replay.total == 1 and replay.correct == 0
+
+func test_two_clocks_and_ring_limit() -> bool:
+	var replay := Replay.new()
+	var guard := _guard()
+	var history := Delay.new(C.SAMPLE_MS)
+	history.record(_pose(0))
+	for i in range(1, C.REPLAY_FRAMES + 2):
+		for tick in C.SAMPLE_TICKS:
+			history.record(_pose(i))
+		replay.ticks = i * C.SAMPLE_TICKS
+		guard.position = _pose(i).origin
+		replay.sample(Vector2.ZERO, [guard], [history], 1, 0, false, [])
+	var last: Replay.Frame = replay.frames.back()
+	if last.live[0].origin != _pose(C.REPLAY_FRAMES + 1).origin or last.feed[0] != _pose(C.REPLAY_FRAMES):
+		return false
+	replay.viewed([_pose(1)], 2)
+	return (replay.frames.size() == C.REPLAY_FRAMES and replay.frames.front().tick == 2 * C.SAMPLE_TICKS
+		and last.viewed and last.frozen and last.feed[0] == _pose(1) and last.history_level == 2 and last.level == 1)

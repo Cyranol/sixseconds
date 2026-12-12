@@ -162,7 +162,7 @@ func _ready() -> void:
 		var audio := Footsteps.new(C.GUARD_HZ)
 		boots.append(audio)
 		add_child(audio)
-	replay.sample(player.position, guards)
+	record_frame()
 	add_child(world)
 	world.build(size, nav, false, guards)
 	world.activate(progress.checkpoint)
@@ -211,11 +211,17 @@ func add_body(body: PhysicsBody2D, shape: Shape2D) -> void:
 	body.add_child(collision)
 	add_child(body)
 
+func record_frame(final := false) -> void:
+	var frozen: bool = data.tablet_once and progress.snapshot.size() == guards.size()
+	var level := progress.snapshot_alert if frozen else alert_history.delayed()
+	replay.sample(player.position, guards, histories, alert.level, level, blackout_ticks > 0,
+			progress.snapshot if frozen else [], final)
+
 func show_verdict() -> void:
 	set_physics_process(false)
 	verdict = Verdict.new()
 	add_child(verdict)
-	verdict.present(replay, captor, size, nav.walls, settings.label("retry", device), device)
+	verdict.present(replay, captor, nav, guards, data.delay_ms, settings.label("retry", device), device)
 
 func check_progress() -> void:
 	if blackout_ticks > 0:
@@ -260,12 +266,14 @@ func mark(event: InputEvent) -> void:
 		var point := cursor.position if device == C.PAD else tablet.get_local_mouse_position()
 		if event is InputEventMouseButton:
 			point = tablet.get_global_transform_with_canvas().affine_inverse() * event.position
-		if Rect2(Vector2.ZERO, size).has_point(point):
+		if Rect2(Vector2.ZERO, size).has_point(point) and tablet.marks.size() < C.MAX_MARKS:
 			tablet.mark(point)
+			replay.pins.append({"tick": replay.ticks, "point": point})
 
 func update_feed() -> void:
 	if blackout_ticks > 0:
 		return
+	replay.viewed(progress.snapshot if data.tablet_once else [], progress.snapshot_alert)
 	if new_read:
 		replay.predict(player.position)
 		new_read = false
@@ -359,6 +367,7 @@ func _physics_process(_delta: float) -> void:
 		layer.hide()
 	else:
 		check_progress()
+	record_frame(held)
 	hud.show_status(alert.ticks, alert.alarm, blackout_ticks)
 	world.show_player(Transform2D(facing.angle(), here), held, 0.0)
 	for i in guards.size():

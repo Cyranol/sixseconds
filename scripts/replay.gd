@@ -4,7 +4,19 @@ const C := preload("res://scripts/config.gd")
 const State := preload("res://scripts/guard_state.gd")
 
 var ticks := 0
-var frames: Array[PackedVector2Array] = []
+class Frame:
+	var tick: int
+	var player: Vector2
+	var live: Array[Transform2D] = []
+	var feed: Array[Transform2D] = []
+	var level: int
+	var history_level: int
+	var blackout: bool
+	var viewed := false
+	var frozen := false
+
+var frames: Array[Frame] = []
+var pins: Array[Dictionary] = []
 var turns := {}
 var detections := {}
 var deadline := 0
@@ -16,15 +28,31 @@ var target_ticks := 0
 var correct := 0
 var total := 0
 
-func sample(player: Vector2, guards: Array) -> void:
-	if ticks % C.SAMPLE_TICKS != 0:
+func sample(player: Vector2, guards: Array, histories: Array, level: int, history_level: int, blackout: bool, snapshot: Array, final := false) -> void:
+	if ticks % C.SAMPLE_TICKS != 0 and not final:
 		return
-	var frame := PackedVector2Array([player])
-	for guard in guards:
-		frame.append(guard.position)
+	var frame := Frame.new()
+	frame.tick = ticks
+	frame.player = player
+	frame.level = level
+	frame.history_level = history_level
+	frame.blackout = blackout
+	frame.frozen = not snapshot.is_empty()
+	for i in guards.size():
+		frame.live.append(guards[i].pose())
+		frame.feed.append(snapshot[i] if frame.frozen else histories[i].delayed())
 	if frames.size() == C.REPLAY_FRAMES:
 		frames.pop_front()
 	frames.append(frame)
+
+func viewed(snapshot: Array, history_level: int) -> void:
+	var frame: Frame = frames.back()
+	frame.viewed = true
+	frame.blackout = false
+	if not snapshot.is_empty():
+		frame.frozen = true
+		frame.feed.assign(snapshot)
+		frame.history_level = history_level
 
 func predict(player: Vector2) -> void:
 	if deadline > ticks:
@@ -86,4 +114,3 @@ func advance(player: Vector2, guards: Array, exposed: bool, caught: bool) -> voi
 				total += 1
 				correct += 1
 			deadline = 0
-	sample(player, guards)

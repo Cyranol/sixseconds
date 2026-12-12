@@ -42,6 +42,19 @@ func run() -> void:
 			game.set_tablet(true)
 			await physics_frame
 			check(game.replay.deadline == 0, "frozen picture")
+		game.record_frame(true)
+		game.captor = 0
+		game.show_verdict()
+		var verdict := game.verdict
+		check(verdict.history.enemies.size() == game.guards.size(), "history")
+		check(verdict.live.enemies.size() == game.guards.size(), "live")
+		verdict.seek(game.replay.ticks)
+		check(not verdict.playing and verdict.player.position == game.replay.frames.back().player, "scrub")
+		var button := InputEventAction.new()
+		button.action = "confirm"
+		button.pressed = true
+		verdict.control(button)
+		check(verdict.playing or game.replay.frames.size() == 1, "replay")
 		menu.open("home")
 		await process_frame
 	print("Scene checks: ", "FAILED" if failed else "PASS")

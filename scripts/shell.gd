@@ -255,6 +255,8 @@ func _input(event: InputEvent) -> void:
 			play()
 		elif event.is_action_pressed("pause"):
 			open("home")
+		else:
+			game.verdict.control(event)
 		return
 	if game.captor != C.NO_GUARD:
 		return

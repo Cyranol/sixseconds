@@ -5,92 +5,190 @@ const View := preload("res://scripts/view.gd")
 const Skyline := preload("res://scripts/skyline.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Replay := preload("res://scripts/replay.gd")
+const Nav := preload("res://scripts/nav.gd")
 
 var board := View.new()
+var history := View.new()
+var live := View.new()
+var replay: Replay
+var guards: Array
+var captor: int
 var summary: String
 var score: String
+var cursor: ColorRect
+var info: View
+var player: Line2D
+var memory: Line2D
+var pins: Array[Line2D] = []
+var blackout: ColorRect
+var clock := 0.0
+var index := -1
+var playing := true
+var dragging := false
 
-func marker(point: Vector2, turn: bool) -> void:
-	var shape := board.circle(C.EVENT_RADIUS)
-	if turn:
-		shape = PackedVector2Array([Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
-		for i in shape.size():
-			shape[i] *= C.EVENT_RADIUS
-	board.line(board, shape, C.FRAME_INK, C.FRAME, true).position = point
-	board.line(board, shape, C.CYAN if turn else C.PLAYER_TRACK, C.EDGE, true).position = point
-
-func event_row(event: Dictionary, turn: bool, ratio: float) -> void:
-	var pos := C.TURN_POS if turn else C.FOUND_POS
-	var label := tr("replay.turn") if turn else tr("replay.found")
-	var time := tr("replay.none")
-	if not event.is_empty():
-		time = tr("replay.seconds") % (event.tick * C.DT)
-		marker(C.MAP_ORIGIN + event.point * ratio, turn)
-		marker(pos, turn)
-	pos.y -= C.LABEL_SIZE / 2
-	Text.write(board, label, pos + Vector2.RIGHT * C.EVENT_PAD, C.LABEL_SIZE, C.MUTED)
-	var ink := C.CYAN if turn else C.PLAYER_TRACK
-	Text.write(board, time, pos + Vector2.RIGHT * C.TIME_PAD, C.LABEL_SIZE, C.MUTED if event.is_empty() else ink, false, C.SCREEN.x - C.MAP_ORIGIN.x - pos.x - C.TIME_PAD)
-
-func tracks(replay: Replay, ratio: float) -> void:
-	for id in range(replay.frames.front().size() - 1, -1, -1):
-		var ink := C.PLAYER_TRACK if id == 0 else C.GUARD_TRACK
-		var points := PackedVector2Array()
-		for frame in replay.frames:
-			var point := C.MAP_ORIGIN + frame[id] * ratio
-			if points.is_empty() or points[-1] != point:
-				points.append(point)
-		if points.size() > 1:
-			board.line(board, points, ink, C.TRACE_WIDTH)
-		board.glow(board, points[-1], C.CELL, Color(ink, C.WASH_ALPHA))
-		board.line(board, board.circle(C.TRACE_WIDTH), ink, C.EDGE, true).position = points[-1]
-
-func present(replay: Replay, captor: int, size: Vector2, walls: Array[Rect2], retry: String, device: int) -> void:
+func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, retry: String, device: int) -> void:
+	replay = record
+	captor = id
+	guards = units
 	add_child(board)
 	board.add_child(Skyline.new(false))
-	board.box(Rect2(Vector2.ZERO, size), C.VEIL)
-	var ratio := C.MAP_HEIGHT / size.y
-	var map := Rect2(C.MAP_ORIGIN, size * ratio)
-	board.box(map, C.PANEL)
-	board.glow(board, map.get_center(), map.size.y / 2, C.FLOOR_GLOW)
-	board.corners(map.grow(C.BEVEL), C.ACCENT)
-	for area in walls:
-		board.wall(Rect2(C.MAP_ORIGIN + area.position * ratio, area.size * ratio), true)
-	tracks(replay, ratio)
+	board.box(Rect2(Vector2.ZERO, C.SCREEN), C.VEIL)
 	Text.write(board, tr("replay.title"), C.TITLE_POS, C.TITLE_SIZE, C.PAPER, false, INF, C.HEAD_PEN)
-	var names := [tr("replay.player"), tr("replay.guard")]
-	for i in names.size():
-		var pos := C.KEY_POS + Vector2.RIGHT * C.KEY_SPAN * i
-		var ink := C.PLAYER_TRACK if i == 0 else C.GUARD_TRACK
-		board.line(board, [pos, pos + Vector2.RIGHT * C.KEY_WIDTH], ink, C.TRACE_WIDTH)
-		var offset := Vector2(C.KEY_WIDTH + C.EVENT_RADIUS, -C.LABEL_SIZE / 2)
-		Text.write(board, names[i], pos + offset, C.LABEL_SIZE, ink)
+	score = tr("replay.score") % [replay.correct, replay.total]
+	var width := Text.width(score, C.BODY)
+	Text.write(board, score, C.VERDICT_SCORE - Vector2(width, C.BODY / 2), C.BODY, C.ACCENT)
+	build_map(history, C.MAP_ORIGIN, nav, tr("replay.history") % (delay_ms / C.MS_PER_SECOND), C.FEED)
+	build_map(live, C.MAP_RIGHT, nav, tr("replay.live"), C.CYAN)
+	draw_tracks()
+	memory = live.line(live, live.circle(C.REPLAY_PIN), C.FEED, C.REPLAY_PEN, true)
+	player = live.line(live, live.circle(C.RADIUS), C.PLAYER_TRACK, C.EVENT_RADIUS, true)
+	for pin in replay.pins:
+		var dot := history.line(history, history.circle(C.REPLAY_PIN), C.MARK, C.REPLAY_PEN, true)
+		dot.position = pin.point
+		pins.append(dot)
+	blackout = history.box(Rect2(Vector2.ZERO, C.SCREEN), Color.BLACK)
+	board.box(C.SCRUB, C.RULE)
+	var last_view := false
+	for frame in replay.frames:
+		if frame.viewed and not last_view:
+			tick_mark(frame.tick, C.FEED)
+		last_view = frame.viewed
 	var turn: Dictionary = replay.turns.get(captor, {})
 	var found: Dictionary = replay.detections.get(captor, {})
-	var right := size.x - C.MAP_ORIGIN.x
-	var top := C.TURN_POS.y - C.CELL
-	var end := C.TURN_POS if found.is_empty() else C.FOUND_POS
-	board.plate(Rect2(C.TITLE_POS.x, top, right - C.TITLE_POS.x, end.y + C.CELL - top), C.TILE, C.RULE)
-	if not turn.is_empty() and not found.is_empty():
-		var gap := Vector2.DOWN * (C.EVENT_RADIUS + C.EDGE)
-		board.line(board, [C.TURN_POS + gap, C.FOUND_POS - gap], C.RULE, C.EDGE)
-	event_row(turn, true, ratio)
-	if not found.is_empty():
-		event_row(found, false, ratio)
-	var middle := size.x / 2
-	var span := right - C.MAP_ORIGIN.x
-	board.box(Rect2(C.MAP_ORIGIN.x, size.y / 2, span, C.THIN), C.RULE)
-	board.box(Rect2(middle - C.CELL, size.y / 2, C.CELL * 2, C.EDGE), C.PULSE)
+	event(turn, C.CYAN, "replay.turn", C.MAP_ORIGIN.x)
+	event(found, C.PLAYER_TRACK, "replay.found", C.MAP_RIGHT.x)
+	event({"tick": replay.ticks}, C.GUARD_TRACK, "replay.caught", C.SCRUB.end.x - C.CLOCK_PAD)
+	cursor = board.box(C.SCRUB, C.CYAN)
 	summary = tr("replay.no_turn")
 	if found.is_empty():
 		summary = tr("replay.tracking")
-	elif not turn.is_empty():
+	elif not turn.is_empty() and found.tick > turn.tick:
 		summary = tr("replay.early") % ((found.tick - turn.tick) * C.DT)
-	score = tr("replay.score") % [replay.correct, replay.total]
-	Text.write(board, summary, Vector2(middle, C.SUMMARY_Y), C.SUMMARY_SIZE, C.PAPER, true, span, C.HEAD_PEN)
-	Text.write(board, score, Vector2(middle, C.SCORE_Y), C.SCORE_SIZE, C.ACCENT, true, span)
+	elif guards[id].sentry:
+		summary = tr("replay.sweep")
+	var middle := C.SCREEN.x / 2
+	Text.write(board, summary, Vector2(middle, C.SUMMARY_Y), C.SUMMARY_SIZE, C.PAPER, true, C.SCRUB.size.x, C.HEAD_PEN)
+	Text.write(board, tr("replay.pad" if device == C.PAD else "replay.keys"), C.PLAY_KEYS, C.SMALL, C.SOFT_INK)
 	var key := Vector2(middle, C.RESTART_Y)
 	board.plate(Rect2(key - C.KEY_BOX / 2, C.KEY_BOX), C.PULSE, C.SUN_HIGH)
 	Text.write(board, tr("replay.retry") % retry, key - Vector2.DOWN * C.LABEL_SIZE / 2, C.LABEL_SIZE, C.FRAME_INK, true, C.KEY_BOX.x - C.CELL)
 	var back := tr("input.padpause") if device == C.PAD else tr("input.esc")
-	Text.write(board, tr("replay.back") % back, key + Vector2.DOWN * C.KEY_BOX.y, C.BAR_TYPE, C.MUTED, true)
+	Text.write(board, tr("replay.back") % back, Vector2(C.SCRUB.end.x - C.CLOCK_PAD, C.PLAY_KEYS.y), C.BAR_TYPE, C.MUTED)
+	clock = maxf(replay.frames.front().tick, replay.ticks - C.PLAY_SECONDS * C.HZ)
+	refresh()
+
+func build_map(map: View, origin: Vector2, nav: Nav, caption: String, ink: Color) -> void:
+	board.add_child(map)
+	map.position = origin
+	map.scale = Vector2.ONE * C.MAP_HEIGHT / C.SCREEN.y
+	map.build(C.SCREEN, nav, true, guards)
+	Text.write(board, caption, Vector2(origin.x, C.MAP_LABEL_Y), C.BODY, ink)
+	var focus := map.enemies[captor]
+	map.line(focus, map.circle(C.REPLAY_PIN), ink, C.REPLAY_PEN, true)
+
+func draw_tracks() -> void:
+	for id in range(-1, guards.size()):
+		var points := PackedVector2Array()
+		for frame in replay.frames:
+			var point := frame.player if id == -1 else frame.live[id].origin
+			if points.is_empty() or points[-1] != point:
+				points.append(point)
+		if points.size() > 1:
+			var ink := C.PLAYER_TRACK if id == -1 else C.GUARD_TRACK
+			live.line(live, points, Color(ink, C.TRACE_ALPHA), C.TRACE_WIDTH)
+
+func fraction(tick: float) -> float:
+	var first: int = replay.frames.front().tick
+	return (tick - first) / maxi(1, replay.ticks - first)
+
+func tick_mark(tick: int, ink: Color) -> void:
+	var x := C.SCRUB.position.x + fraction(tick) * C.SCRUB.size.x
+	board.box(Rect2(x - C.EDGE, C.SCRUB.position.y - C.FRAME, C.EDGE * 2, C.SCRUB.size.y + C.FRAME * 2), ink)
+
+func event(data: Dictionary, ink: Color, key: String, x: float) -> void:
+	if data.is_empty():
+		return
+	var caption := tr(key) + "  " + tr("replay.seconds") % (data.tick * C.DT)
+	Text.write(board, caption, Vector2(x, C.EVENT_Y), C.SMALL, ink)
+	if data.tick < replay.frames.front().tick:
+		return
+	tick_mark(data.tick, ink)
+	if data.has("point"):
+		var diamond := PackedVector2Array([Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
+		for i in diamond.size():
+			diamond[i] *= C.REPLAY_PIN
+		live.line(live, diamond, ink, C.REPLAY_PEN, true).position = data.point
+
+func refresh() -> void:
+	cursor.size.x = fraction(clock) * C.SCRUB.size.x
+	var next := clampi(floori((clock - replay.frames.front().tick) / C.SAMPLE_TICKS), 0, replay.frames.size() - 1)
+	if clock >= replay.ticks:
+		next = replay.frames.size() - 1
+		playing = false
+	if index == next:
+		return
+	index = next
+	var frame := replay.frames[index]
+	for i in guards.size():
+		var pose := frame.live[i]
+		live.show_guard(i, pose, true, not frame.blackout and guards[i].has_sight(pose.origin), true, frame.level)
+		live.sights[i].modulate = C.ALERT_CONE if frame.level else C.ALERT
+		pose = frame.feed[i]
+		history.show_guard(i, pose, true, guards[i].has_sight(pose.origin), true, frame.history_level)
+	blackout.visible = frame.blackout
+	player.position = frame.player
+	for i in pins.size():
+		pins[i].visible = replay.pins[i].tick <= frame.tick
+	if info:
+		info.hide()
+		info.queue_free()
+	info = View.new()
+	board.add_child(info)
+	memory.hide()
+	for j in range(index, -1, -1):
+		var past := replay.frames[j]
+		if past.viewed:
+			memory.position = past.feed[captor].origin
+			memory.show()
+			Text.write(info, tr("replay.last") % (past.tick * C.DT), C.LAST_VIEW, C.SMALL, C.FEED)
+			break
+	var key := "replay.on" if frame.viewed else "replay.off"
+	if frame.blackout:
+		key = "replay.dark"
+	elif frame.frozen:
+		key = "replay.frozen"
+	Text.write(info, tr(key), Vector2(C.SCREEN.x / 2 - C.STAGE_PAD, C.MAP_LABEL_Y), C.BAR_TYPE, C.PULSE)
+	if not frame.blackout:
+		var gap := frame.feed[captor].origin.distance_to(frame.live[captor].origin) / C.CELL
+		Text.write(info, tr("replay.gap") % gap, Vector2(C.SCRUB.end.x - C.CLOCK_PAD, C.MAP_LABEL_Y), C.BAR_TYPE, C.CYAN)
+	var state := "replay.play" if playing else ("replay.end" if clock >= replay.ticks else "replay.stop")
+	var caption := tr(state) + "    " + tr("replay.seconds") % (frame.tick * C.DT)
+	Text.write(info, caption, Vector2(C.MAP_ORIGIN.x, C.CLOCK_Y), C.SMALL, C.PAPER)
+
+func _process(delta: float) -> void:
+	if playing:
+		clock = minf(replay.ticks, clock + delta * C.HZ * C.PLAY_RATE)
+		refresh()
+
+func seek(tick: float) -> void:
+	playing = false
+	clock = clampf(tick, replay.frames.front().tick, replay.ticks)
+	index = -1
+	refresh()
+
+func control(event: InputEvent) -> void:
+	if event.is_action_pressed("confirm"):
+		if clock >= replay.ticks:
+			clock = replay.frames.front().tick
+		playing = not playing
+		index = -1
+		refresh()
+	elif event.is_action_pressed("nav_left", true):
+		seek(clock - C.SEEK_SECONDS * C.HZ)
+	elif event.is_action_pressed("nav_right", true):
+		seek(clock + C.SEEK_SECONDS * C.HZ)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		dragging = event.pressed and C.SCRUB.grow(C.BAR_TYPE).has_point(event.position)
+	if dragging and event is InputEventMouse:
+		var t := inverse_lerp(C.SCRUB.position.x, C.SCRUB.end.x, event.position.x)
+		seek(lerpf(replay.frames.front().tick, replay.ticks, t))
