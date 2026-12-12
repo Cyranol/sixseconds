@@ -4,11 +4,18 @@ const C := preload("res://scripts/config.gd")
 
 # 每对十六进制字符表示一个笔画坐标，空格分笔。桌面和网页均只用 Line2D。
 const STROKES := {
-	"延": "125226565a3d1e 295c8dee d182 b2bc 868c 8cec b7e7",
-	"迟": "1234 16664b 1e4c8eee 6c7772d2d676 97eb",
+	"延": "11512656593c1e 195d9eee d172 b2bb 767b 7beb b6e6",
+	"迟": "1234 16554c 1e4c8eee 6b7872d2d676 96eb",
 	"·": "8889",
 	"独": "1234474b3e1d 5216 481b a1ad 74d4da7a74 6edc cbee",
 	"行": "4114 461a 383e 72d2 66e6 b6bd9e",
+	"敢": "227255 1494 242c 2777 2979 747e 1d8b a185 a4e4 d4b98e 97bbee",
+	"相": "1565 414e 46291a 4769 82d2de8e82 86d6 8ada",
+	"信": "513518 353e 91b3 64e4 86c6 88c8 7ada de7e7ada",
+	"世": "16e6 333ded 727aba b1ba",
+	"界": "33c3c83833 3555 55c5 7378 684a1b 989aceeb 595c3e a9ae",
+	"吗": "12626b1b12 72d2ca 757aeaedceae 6cbc",
+	"？": "3452a2c4c6a8787a 7d7e",
 	"以": "222c69 4276 c1b8986b2e a9de",
 	"脚": "1e22525d4e 2555 2858 8288 66a6 688d9b 9bac b1e1d5e8eacb b1be",
 	"步": "8481 83d3 3336 16e6 868a7b 583a b8ec ca8d2e",
@@ -22,7 +29,7 @@ const STROKES := {
 	"继": "511565 721a6a 1d6b 727dee 9775 d4c6 a3aa 87e7 b89b b8dc",
 	"续": "511565 721a6a 1d6b 83d3 a1a5 65e5d7 7788 699a 6beb c7ba9d6e bbde",
 	"卡": "8188 83d3 17e7 888e 89cb",
-	"选": "155468 4133 1e4c8eee 819675 84d4 a1a8 68e8 988b6d b8bcdcec",
+	"选": "1234 16554c 1e4c8eee 8175 84d4 a1a7 67e7 87997b b7bbdbeb",
 	"择": "1464 414d3e2e 1967 72d29577 7295e7 89d9 6beb a6ae",
 	"设": "1234 16464d7a 668282c2c6e6 78d8bb7e 88bbee",
 	"置": "22d2d52522 5255 9295 17e7 8189 4939c9ce 3bcb 3ccc 3e39 1eee",
@@ -127,7 +134,7 @@ const STROKES := {
 	"察": "7192 1513e3e5 543718 4585591a 3647 4758 95d5b7 95b8e9 6999 3bcb 8b8e6e 5d3e bddd",
 	"觉": "1233 5163 c193 1714e4e7 4a46b6ba 878b6d2e 9a9daedeec",
 	"前": "4264 b193 14e4 2e26767d6e5e 2979 2b7b a6ab d5ddceae",
-	"秒": "613212 1575 424e 46291a 4568 b1b99a 9489 d4f8 e9bc7e",
+	"秒": "6112 1666 424e 462b1b 4669 b1b98a 9378 d4e7 e9bc7e",
 	"就": "3143 1474 2676792926 494d3e 2b1d 6b7d 86e6 b1a8997e b7bdddec d2e4",
 	"已": "22c2c8 28c8 252c3edeea",
 	"经": "411565 721a6a 1d6b 82d2a577 a5e8 89d9 b9be 7eee",
@@ -233,7 +240,7 @@ static func width(text: String, height: float) -> float:
 		span += advance(ch)
 	return span * height / C.GLYPH_GRID
 
-static func write(board, text: String, origin: Vector2, height: float, ink: Color, centered := false, limit := INF) -> Node2D:
+static func write(board, text: String, origin: Vector2, height: float, ink: Color, centered := false, limit := INF, weight := C.PEN) -> Node2D:
 	var unit := height / C.GLYPH_GRID
 	var pen := Vector2.ZERO
 	var row := Node2D.new()
@@ -245,9 +252,9 @@ static func write(board, text: String, origin: Vector2, height: float, ink: Colo
 				for i in range(0, stroke.length(), 2):
 					var xy := Vector2(stroke[i].hex_to_int(), stroke[i + 1].hex_to_int())
 					points.append(pen + xy * unit)
-				var line: Line2D = board.line(row, points, ink, C.PEN * unit)
-				line.begin_cap_mode = Line2D.LINE_CAP_ROUND
-				line.end_cap_mode = Line2D.LINE_CAP_ROUND
+				var line: Line2D = board.line(row, points, ink, weight * unit)
+				line.begin_cap_mode = Line2D.LINE_CAP_BOX if weight == C.TITLE_PEN else Line2D.LINE_CAP_ROUND
+				line.end_cap_mode = line.begin_cap_mode
 		pen.x += advance(ch) * unit
 	if pen.x > limit:
 		row.scale.x = limit / pen.x

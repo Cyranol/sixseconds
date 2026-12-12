@@ -62,6 +62,39 @@ func circle(radius: float, segments := C.SEGMENTS) -> PackedVector2Array:
 		points.append(Vector2.from_angle(TAU * i / segments) * radius)
 	return points
 
+func plate(area: Rect2, fill: Color, rim: Color, cut := C.NOTCH) -> Polygon2D:
+	var p := area.position
+	var q := area.end
+	var face := Polygon2D.new()
+	face.polygon = PackedVector2Array([p, Vector2(q.x,p.y), q - Vector2.DOWN * cut,
+		q - Vector2.RIGHT * cut, Vector2(p.x,q.y)])
+	face.color = fill
+	add_child(face)
+	line(face, face.polygon, rim, C.THIN, true)
+	return face
+
+func corners(area: Rect2, ink: Color, length := C.ICON_SIZE, width := C.EDGE) -> void:
+	for sign_xy in [Vector2.ONE, Vector2(-1,1), Vector2(1,-1), -Vector2.ONE]:
+		var at: Vector2 = area.get_center() + area.size * sign_xy / 2
+		line(self, [at - Vector2(sign_xy.x * length,0), at, at - Vector2(0,sign_xy.y * length)], ink, width)
+
+func glow(parent: Node2D, at: Vector2, radius: float, ink: Color) -> Polygon2D:
+	var halo := Polygon2D.new()
+	var points := circle(radius)
+	var colors := PackedColorArray()
+	var faces := []
+	for i in C.SEGMENTS:
+		colors.append(Color(ink,0))
+		faces.append(PackedInt32Array([i,(i+1) % C.SEGMENTS,C.SEGMENTS]))
+	points.append(Vector2.ZERO)
+	colors.append(ink)
+	halo.polygon = points
+	halo.polygons = faces
+	halo.vertex_colors = colors
+	halo.position = at
+	parent.add_child(halo)
+	return halo
+
 func dashed_circle(parent: Node2D, radius: float, count: int, ink: Color, width: float) -> void:
 	var arc := TAU / count
 	var offset := (1.0 - C.DASH_FRACTION) / 2
@@ -78,17 +111,35 @@ func dashed_circle(parent: Node2D, radius: float, count: int, ink: Color, width:
 func wall(area: Rect2, tablet: bool) -> void:
 	if tablet:
 		box(area.grow(-C.THIN), C.PLAN_WALL)
+		box(Rect2(area.position + Vector2.ONE*C.THIN,Vector2(area.size.x-C.THIN*2,C.THIN)),C.PLAN_LINE)
 		return
 	box(Rect2(area.position + Vector2.DOWN * C.BEVEL, area.size), C.SHADE)
 	box(area, C.WALL_SIDE)
-	box(Rect2(area.position, area.size - Vector2.DOWN * C.BEVEL), C.WALL)
-	box(Rect2(area.position, Vector2(area.size.x, C.EDGE)), C.WALL_TOP)
+	var face := Rect2(area.position, area.size - Vector2.DOWN * C.BEVEL)
+	box(face, C.WALL)
+	box(Rect2(face.position, Vector2(face.size.x,C.THIN)), C.WALL_TOP)
+	box(Rect2(face.position, Vector2(C.EDGE,face.size.y)), C.METAL)
+	if area.size.x >= C.SCREEN.x or area.size.y >= C.SCREEN.y - C.CELL*2:
+		return
+	# 降低长墙的视觉重量，接缝和通风槽均留在碰撞边界内。
+	var across := face.size.x > face.size.y
+	var along := Vector2.RIGHT if across else Vector2.DOWN
+	var span := face.size.dot(along)
+	var cross := face.size.dot(Vector2.ONE-along)
+	for i in range(int(C.CELL*2),int(span),int(C.CELL*2)):
+		var p := face.position + along*i
+		line(self,[p,p+(Vector2.ONE-along)*cross],C.SEAM,C.THIN)
+	if span >= C.CELL*2:
+		for i in C.VENT_SLOTS:
+			var p := face.position + Vector2.ONE*C.BEVEL + Vector2.RIGHT*C.VENT_PITCH*i
+			line(self,[p+Vector2(C.BEVEL,0),p+Vector2(0,C.VENT_LENGTH)],C.SEAM,C.EDGE)
 
 func actor(ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
 	var pivot := Node2D.new()
 	add_child(pivot)
 	pivot.add_child(beam)
 	var r := C.RADIUS * zoom
+	glow(pivot,Vector2.ZERO,r*C.ARREST_START,Color(ink,C.LAMP_WASH))
 	var dot := Polygon2D.new()
 	dot.polygon = circle(r)
 	dot.color = ink
@@ -119,10 +170,10 @@ func hearing_ring(pivot: Node2D, zoom: float) -> void:
 func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
 	if tablet:
-		var border := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)])
-		line(self, border, C.FRAME_INK, C.FRAME * 2, true)
-		line(self, border, C.CYAN, C.EDGE, true)
+		box(bounds.grow(C.FRAME),C.FRAME_INK)
+		plate(bounds.grow(C.BEVEL),C.PANEL,C.CYAN)
 	box(bounds, C.PANEL if tablet else C.FLOOR)
+	glow(self,size/2,size.x/2,C.FLOOR_GLOW)
 	var ink := C.SCAN_GRID if tablet else C.GRID
 	for x in range(0, int(size.x), int(C.CELL)):
 		box(Rect2(x, 0, C.THIN, size.y), ink)
@@ -133,14 +184,25 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		line(self, [zone.position, Vector2(zone.end.x, zone.position.y), zone.end, Vector2(zone.position.x, zone.end.y)], C.GLARE_EDGE, C.EDGE, true)
 	for area in nav.walls:
 		wall(area, tablet)
+	if tablet:
+		corners(bounds.grow(C.BEVEL),C.CYAN,C.SCREEN_RIM,C.BEVEL)
 	if not tablet:
 		for i in nav.checkpoints.size():
+			var center := nav.checkpoints[i]
+			glow(self, center, C.LAMP_RANGE, Color(C.PAD_INK,C.LAMP_WASH))
+			line(self,circle(C.PAD_RADIUS/2),C.FRAME_INK,C.PAD_RADIUS,true).position = center
 			var pad := line(self, circle(C.PAD_RADIUS), C.PAD_INK, C.EDGE, true)
-			pad.position = nav.checkpoints[i]
+			pad.position = center
+			for j in C.PAD_TICKS:
+				var axis := Vector2.from_angle(TAU*j/C.PAD_TICKS)
+				line(pad,[axis*(C.PAD_RADIUS+C.EDGE),axis*(C.PAD_RADIUS+C.BRACKET_SIZE)],C.PAD_INK,C.EDGE)
 			pads.append(pad)
 			Text.write(self, tr("hud.number") % (i + 1), pad.position - Vector2.DOWN * C.BAR_TYPE / 2, C.BAR_TYPE, C.PAPER, true)
 		var r := C.PAD_RADIUS
-		line(self, [Vector2(-r, -r), Vector2(r, -r), Vector2(r, r), Vector2(-r, r)], C.EXIT_INK, C.EDGE, true).position = nav.goal
+		glow(self,nav.goal,C.LAMP_RANGE,Color(C.EXIT_INK,C.LAMP_WASH))
+		var gate := Rect2(nav.goal-Vector2.ONE*r,Vector2.ONE*r*2)
+		box(gate,Color(C.EXIT_INK,C.LAMP_WASH))
+		corners(gate,C.EXIT_INK,C.BRACKET_SIZE)
 		arrow(nav.goal, r * C.EXIT_ARROW)
 		noise_ring = line(self, [], C.ALERT, C.NOISE_WIDTH, true)
 		noise_dashes = Node2D.new()
@@ -186,20 +248,34 @@ func arrow(at: Vector2, r: float) -> void:
 	line(self, [Vector2(-r, 0), Vector2(r, 0)], C.EXIT_INK, C.EDGE).position = at
 	line(self, [Vector2(0, -r), Vector2(r, 0), Vector2(0, r)], C.EXIT_INK, C.EDGE).position = at
 
+func posture_label(key: String, at: Vector2, pace: float, ink: Color) -> void:
+	var row := Text.write(self,tr(key),at,C.BAR_TYPE,ink)
+	posture_labels[pace] = row
+	for i in C.GAIT_PIPS[pace]:
+		var foot := Vector2(-C.FRAME-i*C.GAIT_BAR_STEP,C.BAR_TYPE-C.EDGE)
+		line(row,[foot,foot-Vector2.DOWN*(C.BAR_TYPE-C.GAIT_BAR_STEP*(i+1))],ink,C.GAIT_BAR_WIDTH)
+
 func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 	var h := C.BAR_TYPE
 	var top := (C.CELL - h) / 2
 	var bottom := size.y - C.CELL + top
 	for y in [0, size.y - C.CELL]:
 		box(Rect2(0, y, size.x, C.CELL), C.FRAME_INK)
+	for y in [C.CELL-C.THIN,size.y-C.CELL]:
+		box(Rect2(0,y,size.x,C.THIN),C.RULE)
+	var step := (C.STAGE_PAD-C.CELL*2)/C.STAGES
+	for i in C.STAGES:
+		box(Rect2(C.CELL+i*step,C.CELL-C.EDGE,step-C.PROGRESS_GAP,C.EDGE),C.CYAN if i < stage else C.RULE)
+	for x in [C.STAGE_PAD-C.CELL/2,size.x-C.CLOCK_PAD-C.CELL/2]:
+		box(Rect2(x,top,C.THIN,h),C.RULE)
 	Text.write(self, tr("menu.floor") % [stage, C.STAGES], Vector2(C.CELL, top), h, C.CYAN)
 	Text.write(self, tr(data.name), Vector2(C.STAGE_PAD, top), h, C.PAPER)
 	var badge := Vector2(C.STAGE_PAD, C.CELL + top)
-	var badge_width := Text.width(tr("hud.stand"), h) + C.FRAME * 2
-	box(Rect2(C.STAGE_PAD - C.FRAME, C.CELL, badge_width, C.CELL), C.SHADE)
-	posture_labels[C.WALK] = Text.write(self, tr("hud.stand"), badge, h, C.PLAYER)
-	posture_labels[C.CROUCH] = Text.write(self, tr("hud.crouch"), badge, h, C.CYAN)
-	posture_labels[C.RUN] = Text.write(self, tr("hud.run"), badge, h, C.MARK)
+	var badge_width := Text.width(tr("hud.stand"),h) + C.CELL + C.NOTCH
+	plate(Rect2(C.STAGE_PAD-C.CELL,C.CELL,badge_width,C.CELL),C.HUD_PANEL,C.RULE)
+	posture_label("hud.stand",badge,C.WALK,C.PLAYER)
+	posture_label("hud.crouch",badge,C.CROUCH,C.CYAN)
+	posture_label("hud.run",badge,C.RUN,C.MARK)
 	show_posture(C.WALK)
 	var info := ""
 	if data.blackout_seconds > 0:
@@ -213,12 +289,18 @@ func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 			info = tr("hud.dog") % C.DOG_HEARING_MULTIPLIER
 	if not info.is_empty():
 		Text.write(self, info, Vector2(size.x / 2, top), h, C.MARK, true)
-	status_back = box(Rect2(size.x / 2, C.CELL, 0, C.CELL), C.SHADE)
+	status_back = box(Rect2(size.x / 2, C.CELL, 0, C.CELL), C.HUD_PANEL)
 	status_back.hide()
 	Text.write(self, tr("hud.save"), Vector2(size.x - C.LEGEND_PAD, bottom), h, C.PAD_INK)
 	arrow(Vector2(size.x - C.EXIT_PAD, bottom + h / 2), h / 2)
 	Text.write(self, tr("hud.exit"), Vector2(size.x - C.EXIT_PAD + C.CELL, bottom), h, C.EXIT_INK)
 	var center := Vector2(size.x / 2, size.y - C.CELL - C.CENTER.y)
+	var side := center - Vector2.RIGHT*C.STAMINA_BAR.x/2
+	var track := Rect2(side-Vector2.ONE*C.BEVEL,Vector2(C.STAMINA_BAR.x+C.FRAME,C.FRAME))
+	box(track,C.FRAME_INK)
+	corners(track,C.SOFT_INK,C.EDGE,C.THIN)
+	var bolt := side - Vector2.RIGHT*C.SMALL
+	line(self,[bolt+Vector2(C.EDGE,-C.BAR_EDGE),bolt-Vector2.RIGHT*C.BEVEL,bolt+Vector2.RIGHT*C.BEVEL,bolt+Vector2(-C.EDGE,C.BAR_EDGE)],C.CYAN,C.EDGE)
 	stamina_track = stamina_panel(self, C.SHADE)
 	stamina_track.position = center - C.STAMINA_BAR / 2
 	stamina_bar = stamina_panel(stamina_track, Color.WHITE)
@@ -260,8 +342,8 @@ func show_status(ticks: int, alarm: bool, blackout_ticks: int) -> void:
 	if seconds == alert_seconds and alarm == alarm_active and outage == outage_seconds:
 		return
 	if alarm and not alarm_active:
-		status_back.color = C.SHADE.lerp(Color.RED, C.FLASH_ALPHA)
-		create_tween().tween_property(status_back, "color", C.SHADE, C.FLASH_SECONDS)
+		status_back.color = C.HUD_PANEL.lerp(Color.RED, C.FLASH_ALPHA)
+		create_tween().tween_property(status_back, "color", C.HUD_PANEL, C.FLASH_SECONDS)
 	alert_seconds = seconds
 	alarm_active = alarm
 	outage_seconds = outage
@@ -282,13 +364,32 @@ func show_status(ticks: int, alarm: bool, blackout_ticks: int) -> void:
 	var x := C.FRAME
 	var y := status_back.position.y + (C.CELL - C.SMALL) / 2
 	for message in items:
-		status_rows.append(Text.write(self, message, Vector2(x, y), C.SMALL, items[message]))
-		x += Text.width(message, C.SMALL) + C.STATUS_GAP
+		var row := Text.write(self, message, Vector2(x, y), C.SMALL, items[message])
+		var span := Text.width(message, C.SMALL)
+		var edge := Vector2.DOWN * (C.CELL+C.SMALL)/2
+		line(row,[edge,edge+Vector2.RIGHT*span],items[message],C.EDGE)
+		status_rows.append(row)
+		x += span + C.STATUS_GAP
 	var center := status_back.get_rect().get_center().x
 	status_back.size.x = x - C.STATUS_GAP + C.FRAME
 	status_back.position.x = center - status_back.size.x / 2
 	for row in status_rows:
 		row.position.x += status_back.position.x
+
+func keycaps(row: Node2D, caption: String, keys: Array) -> void:
+	# 和字形使用同一个缩放坐标系，长键名压缩时底板随字一起缩放。
+	var start := 0
+	for key in keys:
+		var index := caption.find(key,start)
+		var x := Text.width(caption.left(index),C.BAR_TYPE)
+		var cap := ColorRect.new()
+		cap.color = C.KEYCAP
+		cap.position = Vector2(x-C.BEVEL,-C.EDGE)
+		cap.size = Vector2(Text.width(key,C.BAR_TYPE)+C.FRAME,C.LEGEND_HEIGHT)
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(cap)
+		row.move_child(cap,0)
+		start = index + key.length()
 
 func hints(size: Vector2, delay_ms: int, settings, device: int) -> void:
 	for row in [shortcuts, clock, pause_hint]:
@@ -297,17 +398,23 @@ func hints(size: Vector2, delay_ms: int, settings, device: int) -> void:
 	var h := C.BAR_TYPE
 	var top := (C.CELL - h) / 2
 	var bottom := size.y - C.CELL + top
-	var keys := tr("input.controls") % [settings.movement(device), settings.label("run", device),
+	var names := [settings.movement(device), settings.label("run", device),
 		settings.label("crouch", device), settings.label("tablet", device), settings.label("pin", device)]
+	var keys := tr("input.controls") % names
 	shortcuts = Text.write(self, keys, Vector2(C.CELL, bottom), h, C.PAPER, false, size.x - C.HOTKEY_PAD)
+	keycaps(shortcuts,keys,names)
 	var time := tr("hud.clock") % [settings.label("tablet", device), delay_ms / C.MS_PER_SECOND]
 	clock = Text.write(self, time, Vector2(size.x - C.CLOCK_PAD, top), h, C.CYAN, false, C.CLOCK_PAD - C.CELL)
+	keycaps(clock,time,[settings.label("tablet",device)])
 	var button := tr("input.padpause") if device == C.PAD else tr("input.esc")
 	pause_hint = Text.write(self, tr("input.pause") % button, Vector2(size.x - C.CLOCK_PAD - C.HUD_PAUSE_PAD, top), h, C.MUTED)
+	keycaps(pause_hint,tr("input.pause") % button,[button])
 
 func activate(checkpoint: int) -> void:
 	for i in checkpoint:
 		pads[i].default_color = C.CYAN
+		for tick in pads[i].get_children():
+			tick.default_color = C.CYAN
 
 func ray(origin: Vector2, end: Vector2) -> Vector2:
 	var query := PhysicsRayQueryParameters2D.create(origin, end, C.WALL_LAYER)

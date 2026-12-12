@@ -1,5 +1,6 @@
 extends "res://scripts/view.gd"
 
+const Skyline := preload("res://scripts/skyline.gd")
 var actions: Array[String] = []
 var areas: Array[Rect2] = []
 var focus: int
@@ -9,92 +10,115 @@ func label(content: String, at: Vector2, h := C.BODY, ink := C.PAPER, centered :
 
 func frame(page: String, selected: int, device: int, listening: bool) -> void:
 	focus = selected
-	box(Rect2(Vector2.ZERO, C.SCREEN), C.OVERLAY if page == "pause" else C.MENU_BG)
-	if page != "pause":
-		for x in range(0, int(C.SCREEN.x), int(C.CELL * 2)):
-			box(Rect2(x, 0, C.THIN, C.SCREEN.y), C.MENU_GRID)
-		for y in range(0, int(C.SCREEN.y), int(C.CELL * 2)):
-			box(Rect2(0, y, C.SCREEN.x, C.THIN), C.MENU_GRID)
-	var start := Vector2(C.MARGIN, C.HEAD_Y)
-	box(Rect2(start, Vector2(C.TRACK_HEIGHT, C.SMALL)), C.ACCENT)
-	label(tr("title.english"), start + Vector2.RIGHT * C.SMALL, C.SMALL, C.ACCENT)
-	label(tr("title.code"), Vector2(C.SCREEN.x - C.MARGIN - C.HUD_PAUSE_PAD, C.HEAD_Y), C.SMALL, C.MUTED)
-	box(Rect2(C.MARGIN, C.FOOT_Y - C.SMALL, C.SCREEN.x - C.MARGIN * 2, C.THIN), C.RULE)
+	if page == "pause":
+		box(Rect2(Vector2.ZERO, C.SCREEN), C.OVERLAY)
+		plate(C.PAUSE_BOX, C.TILE, C.RULE)
+		corners(C.PAUSE_BOX.grow(C.BEVEL), C.PULSE)
+	else:
+		add_child(Skyline.new(page == "home"))
+		if page != "home":
+			box(Rect2(Vector2.ZERO,C.SCREEN), C.VEIL)
+	var start := C.LOGO_POS
+	for i in C.BRAND_BARS:
+		var p := start + Vector2.RIGHT * C.BRAND_STEP * i
+		line(self, [p + Vector2.DOWN*C.SMALL, p + Vector2.RIGHT*C.BRAND_STEP], C.PULSE if i == 0 else C.PAPER, C.BEVEL)
+	label(tr("title.english"), start + Vector2.RIGHT*C.BUTTON_INSET, C.SMALL, C.PAPER)
+	var code := tr("title.code")
+	var right := C.SCREEN.x-C.MARGIN
+	label(code, Vector2(right-Text.width(code,C.SMALL),C.HEAD_Y), C.SMALL, C.SOFT_INK)
+	box(Rect2(C.MARGIN,C.FOOT_Y-C.SMALL,right-C.MARGIN,C.THIN), C.RULE)
+	box(Rect2(C.MARGIN,C.FOOT_Y-C.SMALL,C.CELL*2,C.EDGE), C.PULSE)
 	var hint := tr("menu.padhelp") if device == C.PAD else tr("menu.kbhelp")
-	label(tr("menu.cancel") if listening else hint, Vector2(C.MARGIN, C.FOOT_Y), C.SMALL, C.MUTED)
-	if page not in ["home", "result"]:
-		var heading := C.PAUSE_ROW - Vector2.DOWN * C.NAV_STEP if page == "pause" else C.HEAD_POS
-		label(tr("menu." + page), heading, C.TITLE_SIZE)
+	label(tr("menu.cancel") if listening else hint, Vector2(C.MARGIN, C.FOOT_Y), C.SMALL, C.SOFT_INK)
+	if page == "pause":
+		label(tr("menu.pause"), Vector2(C.SCREEN.x/2,C.PAUSE_ROW.y-C.NAV_STEP-C.BEVEL), C.SUBTITLE, C.PAPER,true)
+	elif page not in ["home", "result"]:
+		Text.write(self,tr("menu." + page),C.HEAD_POS,C.TITLE_SIZE,C.PAPER,false,INF,C.HEAD_PEN)
+
+func icon(action: String, at: Vector2, ink: Color) -> void:
+	var mark := Node2D.new()
+	add_child(mark)
+	mark.position = at
+	var r := C.ICON_SIZE
+	var pen := C.BUTTON_ICON_WIDTH
+	match action:
+		"stages":
+			for i in [-1,0,1]:
+				line(mark,[Vector2(-r,i*r/2), Vector2(0,r/2+i*r/2), Vector2(r,i*r/2)],ink,pen)
+			line(mark,[Vector2(-r,-r/2), Vector2.UP*r, Vector2(r,-r/2)],ink,pen)
+		"settings":
+			line(mark,circle(r-C.EDGE),ink,pen,true)
+			line(mark,circle(C.EDGE),ink,pen,true)
+			for i in C.BRAND_BARS:
+				var axis := Vector2.from_angle(TAU*i/C.BRAND_BARS)
+				line(mark,[axis*(r-C.EDGE),axis*(r+C.THIN)],ink,C.BEVEL)
+		"exit":
+			var arc := circle(r-C.THIN).slice(C.SEGMENTS/8,-C.SEGMENTS/8+1)
+			line(mark,arc,ink,pen).rotation = -PI/2
+			line(mark,[Vector2.UP*(r+C.EDGE),Vector2.ZERO],ink,pen)
+		"home":
+			line(mark,[Vector2(-r,0),Vector2(0,-r),Vector2(r,0)],ink,pen)
+			line(mark,[Vector2(-r+C.EDGE,0),Vector2(-r+C.EDGE,r),Vector2(r-C.EDGE,r),Vector2(r-C.EDGE,0)],ink,pen)
+		"again","back":
+			line(mark,[Vector2(-r,0),Vector2(r,0),Vector2(r,r),Vector2(0,r)],ink,pen)
+			line(mark,[Vector2(-r/2,-r/2),Vector2(-r,0),Vector2(-r/2,r/2)],ink,pen)
+		_:
+			line(mark,[Vector2(-C.FRAME,-r),Vector2(r,0),Vector2(-C.FRAME,r)],ink,pen,true)
 
 func row(action: String, caption: String, rect: Rect2, primary := false) -> void:
 	var active := actions.size() == focus
 	areas.append(rect)
 	actions.append(action)
-	box(rect, (C.ACCENT if primary else C.ROW_FOCUS) if active else C.ROW_BG)
-	if active and not primary:
-		box(Rect2(rect.position, Vector2(C.BEVEL, rect.size.y)), C.ACCENT)
 	var ink := C.MENU_BG if active and primary else (C.ACCENT if active else C.PAPER)
-	label(caption, Vector2(rect.position.x + C.CELL, rect.get_center().y - C.BODY / 2), C.BODY, ink)
-	if primary and active:
-		var pt := Vector2(rect.end.x - C.CELL, rect.get_center().y)
-		line(self, [pt - Vector2.ONE * C.ARROW_SIZE, pt, pt + Vector2(-1, 1) * C.ARROW_SIZE], ink, C.EDGE)
+	var fill := (C.PULSE if primary else C.ROW_FOCUS) if active else C.ROW_BG
+	var rim := (C.SUN_HIGH if primary else C.ACCENT) if active else C.KEYLINE
+	var start := rect.position
+	var y := rect.get_center().y
+	if primary:
+		plate(rect,fill,rim)
+		icon(action,Vector2(start.x+C.SUBTITLE,y),ink if active else C.SOFT_INK)
+		if active:
+			var pt := Vector2(rect.end.x-C.SUBTITLE,y)
+			line(self,[pt - Vector2.ONE*C.ARROW_SIZE,pt,pt + Vector2(-1,1)*C.ARROW_SIZE],ink,C.EDGE)
+			for i in C.BRAND_BARS:
+				var p := pt - Vector2.RIGHT * (C.CELL + i*C.BRAND_STEP)
+				line(self,[p+Vector2(-C.BEVEL,C.ICON_SIZE),p+Vector2(C.BEVEL,-C.ICON_SIZE)],Color(ink,C.HALO_ALPHA),C.EDGE)
+	else:
+		box(rect,fill)
+		box(Rect2(start,Vector2(rect.size.x,C.THIN)),rim)
+		if active:
+			box(Rect2(start,Vector2(C.BEVEL,rect.size.y)),C.ACCENT)
+	var offset := C.BUTTON_INSET if primary else C.CELL
+	label(caption,Vector2(start.x+offset,y-C.BODY/2),C.BODY,ink)
 
 func buttons(origin: Vector2, commands: Array) -> void:
 	for i in commands.size():
 		var pt := origin + Vector2.DOWN * C.NAV_STEP * i
 		row(commands[i], tr("menu." + commands[i]), Rect2(pt, Vector2(C.NAV_WIDTH, C.NAV_HEIGHT)), true)
 
-func contact(at: Vector2, direction: float, radius: float, ink: Color, fill: Color) -> void:
-	var points := PackedVector2Array([at])
-	for i in C.SEGMENTS + 1:
-		var angle := direction + C.SCOPE_ARC * (float(i) / C.SEGMENTS * 2 - 1)
-		points.append(at + Vector2.from_angle(angle) * radius)
-	var fan := Polygon2D.new()
-	fan.color = fill
-	fan.polygon = points
-	add_child(fan)
-	line(self, points, ink, C.THIN, true)
-	line(self, circle(C.RADIUS * C.POINTER), ink, C.EDGE, true).position = at
-	line(self, circle(C.RADIUS / 2), ink, C.RADIUS, true).position = at
-
-func dial(center: Vector2, radius: float) -> void:
-	line(self, circle(radius), C.RADAR, C.EDGE, true).position = center
-	for i in C.SCOPE_MARKS:
-		var dir := Vector2.from_angle(TAU * i / C.SCOPE_MARKS)
-		var major := i % C.SCOPE_MAJOR == 0
-		var a := center + dir * (radius + C.FRAME)
-		var b := a + dir * (C.SCOPE_TICK if major else C.BEVEL)
-		line(self, [a, b], C.ACCENT if major else C.RULE, C.EDGE if major else C.THIN)
-
-func scope() -> void:
-	var center := C.SCOPE_CENTER
-	label(tr("title.monitor"), C.SCOPE_LABEL, C.SMALL, C.MUTED)
-	label(tr("title.time"), C.SCOPE_CLOCK, C.SMALL, C.PULSE)
-	dial(center, C.SCOPE_RADIUS)
-	for i in range(1, C.SCOPE_DIVS):
-		line(self, circle(C.SCOPE_RADIUS * i / C.SCOPE_DIVS), C.RADAR, C.THIN, true).position = center
-	for axis in [Vector2.RIGHT, Vector2.DOWN]:
-		line(self, [center - axis * C.SCOPE_RADIUS, center + axis * C.SCOPE_RADIUS], C.RADAR, C.THIN)
-	for wall in C.SCOPE_WALLS:
-		box(Rect2(center + wall.position, wall.size), C.RULE)
-	for i in range(1, C.SCOPE_TRAIL.size()):
-		var a := center + Vector2(C.SCOPE_TRAIL[i - 1])
-		var b := center + Vector2(C.SCOPE_TRAIL[i])
-		while a.distance_to(b) > C.THIN:
-			line(self, [a, a.move_toward(b, C.SCOPE_DASH / 2)], C.PAPER, C.EDGE)
-			a = a.move_toward(b, C.SCOPE_DASH)
-	contact(center + C.SCOPE_PAST, C.PAST_ANGLE, C.SCOPE_GHOST, C.PULSE, C.GHOST)
-	contact(center + C.SCOPE_NOW, C.SCOPE_ANGLE, C.SCOPE_SWEEP, C.ACCENT, C.SWEEP)
-	for i in 2:
-		var pt := C.SCOPE_LEGEND + Vector2.RIGHT * C.SCOPE_KEY_STEP * i
-		var ink := C.PULSE if i == 0 else C.ACCENT
-		line(self, circle(C.RADIUS / 2), ink, C.EDGE, true).position = pt + Vector2.DOWN * C.SMALL / 2
-		label(tr("title.past") if i == 0 else tr("title.live"), pt + Vector2.RIGHT * C.SMALL, C.SMALL, ink)
+func dial(center: Vector2, radius: float, fraction: float) -> void:
+	glow(self,center,radius,Color(C.SKY_MIDDLE,C.WASH_ALPHA))
+	line(self,circle(radius,C.DISC_SEGMENTS),C.RADAR,C.DIAL_WIDTH,true).position=center
+	if fraction > 0:
+		var arc := PackedVector2Array()
+		for i in C.DISC_SEGMENTS+1:
+			arc.append(center+Vector2.UP.rotated(TAU*fraction*i/C.DISC_SEGMENTS)*radius)
+		line(self,arc,C.PULSE,C.DIAL_WIDTH)
+	for i in C.DIAL_MARKS:
+		var dir := Vector2.UP.rotated(TAU*i/C.DIAL_MARKS)
+		var major := i % C.DIAL_MAJOR == 0
+		var a := center+dir*(radius-C.DIAL_GAP)
+		var b := a-dir*(C.DIAL_TICK if major else C.BEVEL)
+		line(self,[a,b],C.SOFT_INK if major else C.RULE,C.EDGE if major else C.THIN)
 
 func home(progress) -> void:
-	label(tr("title.name"), C.HOME_POS, C.HOME_TYPE)
-	label(tr("title.solo"), C.SOLO_POS, C.TITLE_SIZE, C.ACCENT)
-	label(tr("title.hint"), C.HOME_HINT, C.SMALL, C.MUTED)
+	var title := Text.write(self,tr("title.name"),C.HOME_POS,C.HOME_TYPE,C.PAPER,false,INF,C.TITLE_PEN)
+	title.skew = C.TITLE_SHEAR
+	var solo := tr("title.solo")
+	label(solo,C.SOLO_POS,C.SUBTITLE,C.PULSE)
+	var rule_x := C.SOLO_POS.x+Text.width(solo,C.SUBTITLE)+C.SMALL
+	box(Rect2(rule_x,C.SOLO_POS.y+C.SUBTITLE/2,C.NAV_WIDTH+C.MARGIN-rule_x,C.THIN),C.RULE)
+	label(tr("title.hint"), C.HOME_HINT, C.HINT_TYPE, C.SOFT_INK)
 	var saved := FileAccess.file_exists(C.SAVE)
 	var items := ["continue" if saved else "start", "stages", "settings"]
 	if not OS.has_feature("web"):
@@ -103,7 +127,6 @@ func home(progress) -> void:
 	if saved:
 		var info := tr("menu.floor") % [progress.stage, C.STAGES] + "    " + tr("menu.saved") % [progress.checkpoint, C.CHECKPOINTS]
 		label(info, C.HOME_STATUS, C.SMALL, C.MUTED)
-	scope()
 
 func stages(maps: Array) -> void:
 	var step := minf(C.LIST_STEP, (C.FOOT_Y - C.SMALL - C.NAV_HEIGHT - C.LIST_POS.y) / maps.size())
@@ -177,7 +200,7 @@ func result(stage: int, replay, stage_name: String) -> void:
 	var tenth: int = replay.ticks * C.TENTHS / C.HZ % C.TENTHS
 	var clock_text := tr("score.duration") % [seconds / C.SECONDS_PER_MINUTE, seconds % C.SECONDS_PER_MINUTE, tenth]
 	label(tr("score.time") + "    " + clock_text, C.RESULT_TIME, C.SUBTITLE, C.PULSE)
-	dial(C.RANK_CENTER, C.RANK_RADIUS)
+	dial(C.RANK_CENTER, C.RANK_RADIUS, replay.accuracy()/C.PERCENT)
 	label(tr("score.rank"), C.RANK_CENTER - Vector2.DOWN * C.RANK_LABEL, C.BODY, C.MUTED, true)
 	label(tr(replay.rank_key()), C.RANK_CENTER - Vector2.DOWN * C.RANK_TYPE / 2, C.RANK_TYPE, C.PULSE, true)
 	buttons(C.RESULT_ROW, ["home", "again"] if stage == C.STAGES else ["next", "again", "home"])
