@@ -52,6 +52,9 @@ func icon(action: String, at: Vector2, ink: Color) -> void:
 	var r := C.ICON_SIZE
 	var pen := C.BUTTON_ICON_WIDTH
 	match action:
+		"journal":
+			line(mark, [Vector2(-r,r),Vector2(-r,0),Vector2(0,0),Vector2(0,r),Vector2(0,-r),Vector2(r,-r),Vector2(r,r)],ink,pen)
+			line(mark,[Vector2(-r,r),Vector2(r,r)],ink,pen)
 		"saves":
 			line(mark,[Vector2(-r,-r), Vector2(r,-r), Vector2(r,r), Vector2(0,r/2), Vector2(-r,r)],ink,pen,true)
 			line(mark,[Vector2(-r/2,-r/2),Vector2(r/2,-r/2)],ink,pen)
@@ -144,7 +147,7 @@ func home(progress, stage_name: String) -> void:
 	box(Rect2(rule_x,C.SOLO_POS.y+C.SUBTITLE/2,C.NAV_WIDTH+C.MARGIN-rule_x,C.THIN),C.RULE)
 	label(tr("title.hint"), C.HOME_HINT, C.HINT_TYPE, C.SOFT_INK)
 	var saved: bool = progress.has_slot(progress.stage, progress.checkpoint)
-	var items := ["continue" if saved else "start", "saves", "stages", "settings"]
+	var items := ["continue" if saved else "start", "saves", "stages", "journal", "settings"]
 	if not OS.has_feature("web"):
 		items.append("exit")
 	for i in items.size():

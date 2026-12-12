@@ -4,6 +4,7 @@ const C := preload("res://scripts/config.gd")
 const Strings := preload("res://scripts/strings.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Progress := preload("res://scripts/progress.gd")
+const Journal := preload("res://scripts/journal.gd")
 const PanelView := preload("res://scripts/panel.gd")
 const Game := preload("res://scripts/main.gd")
 
@@ -56,12 +57,13 @@ func render() -> void:
 	if panel:
 		panel.hide()
 		panel.queue_free()
-	panel = PanelView.new()
+	panel = Journal.new() if page == "journal" else PanelView.new()
 	overlay.add_child(panel)
 	panel.frame(page, focus, device, listening)
 	match page:
 		"home": panel.home(progress, tr(maps[progress.stage - C.FIRST_STAGE].name))
 		"stages", "saves", "practice": panel.stages(maps, progress, page, save_point)
+		"journal": (panel as Journal).display(maps, progress)
 		"settings": panel.options(settings)
 		"bind": panel.bindings(settings, slot, listening)
 		"pause":
@@ -71,6 +73,14 @@ func render() -> void:
 		"result":
 			panel.result(stage, game.replay, tr(game.data.name), progress.archives.size())
 			panel.unlock_status(stage, progress, maps)
+			var badges := PackedStringArray()
+			if game.personal_best:
+				badges.append(tr("record.new"))
+			if game.replay.sightings == 0:
+				badges.append(tr("score.clean"))
+			if game.synced:
+				badges.append(tr("score.sync"))
+			panel.label("   /   ".join(badges), C.LOG_CENTER, C.SMALL, C.ACCENT, true)
 
 func open(target: String, selected := 0) -> void:
 	page = target
@@ -121,7 +131,7 @@ func back() -> void:
 		"bind": open("settings", C.OPTION_ROWS.find("bind"))
 		"settings": open("pause" if game else "home")
 		"practice": open("stages", progress.stage - C.FIRST_STAGE)
-		"stages", "saves", "result": open("home")
+		"stages", "saves", "result", "journal": open("home")
 		"pause": resume()
 
 func choose() -> void:
@@ -145,6 +155,8 @@ func choose() -> void:
 		"practice":
 			if OS.is_debug_build():
 				open("practice", progress.stage - C.FIRST_STAGE)
+		"journal": open(action, progress.stage - C.FIRST_STAGE)
+		"tape": (panel as Journal).restart_trace()
 		"home", "settings", "bind": open(action)
 		"resume": resume()
 		"exit": get_tree().quit()

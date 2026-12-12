@@ -111,6 +111,9 @@ var archive: Node2D
 var archive_label: Node2D
 var carrying := false
 var departure: Vector2
+var full_run := false
+var personal_best := false
+var synced := false
 var captor := C.NO_GUARD
 var verdict: Verdict
 
@@ -153,6 +156,7 @@ func _ready() -> void:
 		add_body(wall, shape)
 	player.position = nav.spawn if checkpoint == 0 else nav.checkpoints[checkpoint - 1]
 	departure = player.position
+	full_run = checkpoint == 0
 	carrying = (checkpoint > 0 and progress.carrying) or progress.stage in progress.archives
 	replay.target_ticks = ceili(nav.distance(departure, nav.goal) / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
 	player.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
@@ -338,6 +342,9 @@ func check_progress() -> void:
 	set_physics_process(false)
 	layer.hide()
 	replay.finish()
+	record_frame(true)
+	if full_run:
+		personal_best = progress.record_run(replay, synced)
 	progress.next_stage(carrying)
 	cleared.emit()
 
@@ -489,7 +496,8 @@ func _physics_process(_delta: float) -> void:
 		layer.hide()
 	else:
 		check_progress()
-	record_frame(held)
+	if held or is_physics_processing():
+		record_frame(held)
 	hud.show_status(alert.ticks, alert.alarm, blackout_ticks)
 	world.show_player(Transform2D(facing.angle(), here), held, 0.0)
 	for i in guards.size():

@@ -10,6 +10,8 @@ var practice: bool
 var slots := {}
 var save_error := ""
 var archives: Array[int] = []
+var records := {}
+var hell_ticks := 0
 var carrying := false
 var snapshot: Array[Transform2D] = []
 var snapshot_alert := AlertHistory.NORMAL
@@ -36,6 +38,10 @@ func _init(trial := false) -> void:
 			for number in data[field]:
 				if valid_index(number, C.FIRST_STAGE, C.STAGES) and int(number) not in levels:
 					levels.append(int(number))
+	if data.get("records") is Dictionary:
+		records = data.records
+	if data.get("hell_ticks") is float:
+		hell_ticks = maxi(0, int(data.hell_ticks))
 	slots = data.get("slots", {})
 	if not data.has("slots"):
 		slots[key(stage, checkpoint)] = data
@@ -102,7 +108,8 @@ func save() -> void:
 		push_error(tr("error.save") % FileAccess.get_open_error())
 		return
 	file.store_string(JSON.stringify({"stage": stage, "checkpoint": checkpoint, "cleared": cleared,
-		"unlocked": unlocked, "slots": slots, "archives": archives}))
+		"unlocked": unlocked, "slots": slots, "archives": archives,
+		"records": records, "hell_ticks": hell_ticks}))
 	file.flush()
 	var status := file.get_error()
 	file.close()
@@ -150,3 +157,23 @@ func next_stage(delivered := false) -> void:
 		cleared.append(stage)
 		unlocked = maxi(unlocked, mini(stage + 1, C.STAGES))
 	select(stage + 1 if stage < C.STAGES else C.FIRST_STAGE)
+
+# 起点出发才更新个人纪录。路线复用回放的末段，不写入守卫位置。
+func record_run(replay, linked: bool) -> bool:
+	if practice or replay.ticks <= 0:
+		return false
+	var key_name := str(stage)
+	var best: Dictionary = records.get(key_name, {})
+	best.clean = best.get("clean", false) or replay.sightings == 0
+	best.linked = best.get("linked", false) or linked
+	best.score = maxi(int(best.get("score", 0)), replay.score())
+	var faster: bool = not best.has("time") or replay.ticks < best.time
+	if faster:
+		best.time = replay.ticks
+		var points := PackedInt32Array()
+		for frame in replay.frames:
+			points.append(roundi(frame.player.x))
+			points.append(roundi(frame.player.y))
+		best.route = points
+	records[key_name] = best
+	return faster
