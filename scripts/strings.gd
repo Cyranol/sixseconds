@@ -109,6 +109,7 @@ const ZH := {
 	"replay.live": "实时画面",
 	"replay.frozen": "已冻结",
 	"replay.off": "未打开",
+	"replay.closed": "已关闭",
 	"replay.last": "最后查看 %.1f 秒   历史位置",
 	"replay.on": "已查看",
 	"replay.dark": "停电",

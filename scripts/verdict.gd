@@ -145,7 +145,9 @@ func refresh() -> void:
 	if decoy:
 		var age: int = frame.tick - replay.lure.tick
 		decoy.visible = age >= 0 and age < C.DECOY_TICKS + C.DECOY_STEPS * C.STEP_TICKS
-		decoy.scale = Vector2.ONE * (C.HEARING / C.DECOY_RING if age >= C.DECOY_TICKS else 1.0)
+		var wave := float(maxi(0, age - C.DECOY_TICKS) % C.STEP_TICKS) / C.STEP_TICKS
+		decoy.points = live.circle(lerpf(C.DECOY_RING, C.HEARING, wave))
+		decoy.modulate.a = 1.0 - wave
 	for i in pins.size():
 		pins[i].visible = replay.pins[i].tick <= frame.tick
 	if info:
@@ -161,7 +163,9 @@ func refresh() -> void:
 			memory.show()
 			Text.write(info, tr("replay.last") % (past.tick * C.DT), C.LAST_VIEW, C.SMALL, C.FEED)
 			break
-	var key := "replay.on" if frame.viewed else "replay.off"
+	var key := "replay.closed" if memory.visible else "replay.off"
+	if frame.viewed:
+		key = "replay.on"
 	if frame.blackout:
 		key = "replay.dark"
 	elif frame.frozen:
