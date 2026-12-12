@@ -1,28 +1,38 @@
 extends AudioStreamPlayer2D
 
 const C := preload("res://scripts/config.gd")
-const StepNoise := preload("res://scripts/noise.gd")
-var rhythm := StepNoise.new()
+const State := preload("res://scripts/guard_state.gd")
+const Bank := preload("res://scripts/sound_bank.gd")
+var cadence := 0
+var alternate := false
+var cue: AudioStreamPlayer2D
 
-func _init(hz: float) -> void:
-	var pulse := AudioStreamWAV.new()
-	pulse.format = AudioStreamWAV.FORMAT_16_BITS
-	pulse.mix_rate = C.AUDIO_RATE
-	var count := roundi(C.AUDIO_RATE * C.PULSE_SECONDS)
-	var bytes := PackedByteArray()
-	bytes.resize(count * C.SAMPLE_BYTES)
-	for i in count:
-		var t := float(i) / C.AUDIO_RATE
-		var wave := sin(TAU * hz * t) + randf_range(-C.GRIT, C.GRIT)
-		bytes.encode_s16(i * C.SAMPLE_BYTES, roundi(C.IMPACT * wave * exp(-C.DECAY * t)))
-	pulse.data = bytes
-	stream = pulse
+func _init() -> void:
 	max_distance = C.EAR_RANGE
 	panning_strength = C.PAN
 
-func update_step(from: Vector2, to: Vector2) -> bool:
-	position = to
-	if rhythm.step(not from.is_equal_approx(to)):
-		play()
-		return true
-	return false
+func strike(key: String) -> void:
+	alternate = not alternate
+	pitch_scale = 1.0 + (C.STEP_PITCH if alternate else -C.STEP_PITCH)
+	stream = Bank.clip(key)
+	play()
+
+func follow(before: Vector2, guard, previous: int) -> void:
+	position = guard.position
+	var mode: int = guard.state.mode
+	if mode != previous and mode == State.SUSPICIOUS:
+		if not cue:
+			cue = AudioStreamPlayer2D.new()
+			cue.max_distance = max_distance
+			cue.panning_strength = panning_strength
+			add_child(cue)
+		cue.stream = Bank.clip("sniff" if guard.dog else "radio")
+		cue.play()
+	var chasing := mode == State.CHASE
+	var interval := C.CHASE_STEP if chasing else C.STEP_TICKS
+	if guard.dog:
+		interval = C.PAW_CHASE if chasing else C.PAW_STEP
+	cadence = 0 if before.is_equal_approx(position) else cadence + 1
+	if cadence >= interval:
+		cadence = 0
+		strike("paw" if guard.dog else ("rush" if chasing else "boot"))

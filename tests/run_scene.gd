@@ -59,5 +59,7 @@ func run() -> void:
 		check(verdict.playing or game.replay.frames.size() == 1, "replay")
 		menu.open("home")
 		await process_frame
+	# 最后一组短音在音频线程释放后再退出。
+	await create_timer(C.DT * C.STEP_TICKS).timeout
 	print("Scene checks: ", "FAILED" if failed else "PASS")
 	quit(1 if failed else 0)

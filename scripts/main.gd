@@ -9,6 +9,8 @@ const Buffer := preload("res://scripts/delay_buffer.gd")
 const AlertHistory := preload("res://scripts/alert_history.gd")
 const View := preload("res://scripts/view.gd")
 const Decoy := preload("res://scripts/decoy.gd")
+const Bank := preload("res://scripts/sound_bank.gd")
+const StepNoise := preload("res://scripts/noise.gd")
 const Footsteps := preload("res://scripts/footsteps.gd")
 const Replay := preload("res://scripts/replay.gd")
 const Verdict := preload("res://scripts/verdict.gd")
@@ -85,6 +87,8 @@ var beacon: Line2D
 var lure_text: Node2D
 var lure_caption := ""
 var steps: Footsteps
+var rhythm := StepNoise.new()
+var cues: Array[AudioStreamPlayer] = []
 var boots: Array[Footsteps] = []
 var facing := Vector2.UP
 var size: Vector2
@@ -127,7 +131,11 @@ func _ready() -> void:
 	layer = CanvasLayer.new()
 	tablet = View.new()
 	player = CharacterBody2D.new()
-	steps = Footsteps.new(C.PLAYER_HZ)
+	steps = Footsteps.new()
+	for i in C.MASTER_VOICES:
+		var voice := AudioStreamPlayer.new()
+		cues.append(voice)
+		add_child(voice)
 	blackout = ColorRect.new()
 	for area in nav.walls:
 		var wall := StaticBody2D.new()
@@ -165,14 +173,14 @@ func _ready() -> void:
 			history.record(guard.pose())
 			guard.patrol()
 		history.record(guard.pose())
-		var audio := Footsteps.new(C.GUARD_HZ)
+		var audio := Footsteps.new()
 		boots.append(audio)
 		add_child(audio)
 	record_frame()
 	add_child(world)
 	world.build(size, nav, false, guards)
 	world.activate(progress.checkpoint)
-	lure_audio = Footsteps.new(C.PLAYER_HZ)
+	lure_audio = Footsteps.new()
 	add_child(lure_audio)
 	beacon = world.line(world, world.circle(C.DECOY_RING), C.PULSE, C.EDGE, true)
 	beacon.hide()
@@ -216,6 +224,12 @@ func apply_settings() -> void:
 	hud.hints(size, data.delay_ms, settings, device)
 	update_decoy()
 
+func play_cue(key: String) -> void:
+	var voice: AudioStreamPlayer = cues.pop_front()
+	voice.stream = Bank.clip(key)
+	voice.play()
+	cues.append(voice)
+
 func drop_decoy() -> void:
 	if get_tree().paused or (layer.visible and settings.assist) or not decoy.drop(player.position):
 		return
@@ -223,6 +237,7 @@ func drop_decoy() -> void:
 	beacon.position = decoy.point
 	lure_audio.position = decoy.point
 	beacon.show()
+	play_cue("arm")
 	update_decoy()
 
 func update_decoy() -> void:
@@ -275,6 +290,8 @@ func show_verdict() -> void:
 func check_progress() -> void:
 	if blackout_ticks > 0:
 		blackout_ticks -= 1
+		if blackout_ticks == 0:
+			play_cue("power_on")
 	for i in range(progress.checkpoint, nav.checkpoints.size()):
 		if player.position.distance_to(nav.checkpoints[i]) <= C.PAD_RADIUS:
 			progress.checkpoint = i + 1
@@ -282,6 +299,7 @@ func check_progress() -> void:
 			world.activate(progress.checkpoint)
 			if progress.checkpoint == data.blackout_checkpoint:
 				blackout_ticks = roundi(data.blackout_seconds * C.HZ)
+				play_cue("power_off")
 	if blackout.visible and blackout_ticks == 0 and layer.visible:
 		update_feed()
 	blackout.visible = blackout_ticks > 0
@@ -298,6 +316,7 @@ func set_tablet(open: bool) -> void:
 	if open == layer.visible:
 		return
 	layer.visible = open
+	play_cue("open" if open else "close")
 	if open:
 		new_read = not data.tablet_once or progress.snapshot.size() != histories.size()
 		if data.tablet_once:
@@ -350,7 +369,10 @@ func move_player() -> float:
 				facing = aim.normalized()
 		elif player.position != get_global_mouse_position():
 			facing = player.position.direction_to(get_global_mouse_position())
-	var stepped := steps.update_step(before, player.position)
+	var stepped := rhythm.step(not before.is_equal_approx(player.position))
+	if stepped:
+		steps.position = player.position
+		steps.strike("crouch" if pace == C.CROUCH else ("run" if pace == C.RUN else "walk"))
 	var next := C.WALK if pace == C.RUN and before.is_equal_approx(player.position) else pace
 	if next != posture:
 		posture = next
@@ -378,7 +400,7 @@ func _physics_process(_delta: float) -> void:
 	var sound := move_player()
 	var ping := decoy.advance()
 	if ping:
-		lure_audio.play()
+		lure_audio.strike("run")
 	if beacon.visible:
 		update_decoy()
 	var here := player.position
@@ -402,14 +424,17 @@ func _physics_process(_delta: float) -> void:
 			if previous == State.LOST:
 				previous = State.PATROL
 		replay.observe(i, previous, before, guard, here)
-		boots[i].update_step(before.origin, guard.position)
+		boots[i].follow(before.origin, guard, previous)
 		exposed = exposed or sees or (clear and guard.in_cone(here - guard.position))
 		if guard.state.mode == State.ARREST and captor == C.NO_GUARD:
 			captor = i
 	# 同一帧先完成所有守卫的感知，再统一处理首次和后续发现。
 	replay.sightings += reports.size()
+	var raised := false
 	for point in reports:
-		alert.detected(guards, point)
+		raised = alert.detected(guards, point) or raised
+	if not reports.is_empty():
+		play_cue("alarm" if raised else "chase")
 	for i in guards.size():
 		histories[i].record(guards[i].pose())
 	alert_history.record(alert.level)

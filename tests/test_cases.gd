@@ -331,3 +331,25 @@ func test_decoy_respects_active_chase_and_alarm() -> bool:
 	guard.investigate(C.SCREEN)
 	guard.lure(C.CENTER)
 	return guard.state.alarm_search and guard.last_target == C.SCREEN
+
+func test_synthesized_voices() -> bool:
+	var samples := {}
+	for key in C.VOICES:
+		var stream := Game.Bank.clip(key)
+		var data := stream.data
+		if stream != Game.Bank.clip(key) or stream.mix_rate != C.AUDIO_RATE or data.is_empty():
+			return false
+		var peak := 0
+		for i in range(0, data.size(), C.SAMPLE_BYTES):
+			peak = maxi(peak, absi(data.decode_s16(i)))
+		if peak == 0 or peak >= C.PCM_PEAK:
+			return false
+		samples[hash(data)] = peak
+	return samples.size() == C.VOICES.size()
+
+func test_player_noise_cadence_unchanged() -> bool:
+	var rhythm := StepNoise.new()
+	for tick in C.STEP_TICKS - 1:
+		if rhythm.step(true):
+			return false
+	return rhythm.step(true) and not rhythm.step(false)
