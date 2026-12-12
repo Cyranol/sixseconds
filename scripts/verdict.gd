@@ -66,8 +66,9 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 	summary = tr("replay.no_turn")
 	if found.is_empty():
 		summary = tr("replay.tracking")
-	elif not turn.is_empty() and found.tick > turn.tick:
-		summary = tr("replay.early") % ((found.tick - turn.tick) * C.DT)
+	elif not turn.is_empty() and found.tick >= turn.tick:
+		var gap := float(found.tick - turn.tick) * C.DT
+		summary = tr("replay.instant") if roundi(gap * C.TENTHS) == 0 else tr("replay.early") % gap
 	elif guards[id].sentry:
 		summary = tr("replay.sweep")
 	var middle := C.SCREEN.x / 2

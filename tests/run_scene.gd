@@ -46,9 +46,14 @@ func run() -> void:
 			await physics_frame
 			check(game.replay.deadline == 0, "frozen picture")
 		game.record_frame(true)
+		if stage == C.FIRST_STAGE:
+			game.replay.turns[0] = {"tick": 0, "point": game.guards[0].position}
+			game.replay.detections[0] = {"tick": 1, "point": game.player.position}
 		game.captor = 0
 		game.show_verdict()
 		var verdict := game.verdict
+		var text := "replay.instant" if stage == C.FIRST_STAGE else "replay.tracking"
+		check(verdict.summary == tr(text), "verdict event summary")
 		check(verdict.history.enemies.size() == game.guards.size(), "history")
 		check(verdict.live.enemies.size() == game.guards.size(), "live")
 		verdict.seek(game.replay.ticks)

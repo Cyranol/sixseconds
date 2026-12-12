@@ -114,6 +114,7 @@ const ZH := {
 	"replay.dark": "停电",
 	"replay.caught": "被捕",
 	"replay.gap": "位置差 %.1f 格",
+	"replay.instant": "守卫转向时发现了你",
 	"replay.sweep": "守卫扫视时发现了你",
 	"replay.play": "0.5X  播放",
 	"replay.stop": "已暂停",
