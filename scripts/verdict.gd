@@ -59,13 +59,16 @@ func present(replay: Replay, captor: int, size: Vector2, walls: Array[Rect2], re
 		var offset := Vector2(C.KEY_WIDTH + C.EVENT_RADIUS, -C.LABEL_SIZE / 2)
 		Text.write(board, names[i], pos + offset, C.LABEL_SIZE, ink)
 	var turn: Dictionary = replay.turns.get(captor, {})
-	var found: Dictionary = replay.detections[captor]
+	var found: Dictionary = replay.detections.get(captor, {})
 	event_row(turn, true, ratio)
-	event_row(found, false, ratio)
+	if not found.is_empty():
+		event_row(found, false, ratio)
 	var middle := size.x / 2
 	board.box(Rect2(C.MAP_ORIGIN.x, size.y / 2, size.x - C.MAP_ORIGIN.x * 2, C.EDGE), C.GRID)
 	summary = tr("replay.no_turn")
-	if not turn.is_empty():
+	if found.is_empty():
+		summary = tr("replay.tracking")
+	elif not turn.is_empty():
 		summary = tr("replay.early") % ((found.tick - turn.tick) * C.DT)
 	score = tr("replay.score") % [replay.correct, replay.total]
 	Text.write(board, summary, Vector2(middle, C.SUMMARY_Y), C.SUMMARY_SIZE, C.PAPER, true)

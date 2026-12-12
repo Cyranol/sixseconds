@@ -3,11 +3,23 @@ extends Node2D
 const C := preload("res://scripts/config.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Nav := preload("res://scripts/nav.gd")
+const AlertHistory := preload("res://scripts/alert_history.gd")
 var runner: Node2D
 var vision_mode := C.VISION_MODE
 var clear_sight: Dictionary[RefCounted, bool] = {}
 var enemies: Array[Node2D] = []
 var light: Polygon2D
+var player_dot: Polygon2D
+var solid_rim: Line2D
+var dashed_rim: Node2D
+var posture_tween: Tween
+var crouch_mix := 0.0
+var light_remaining := 0.0
+var noise_ring: Line2D
+var noise_dashes: Node2D
+var noise_tween: Tween
+var trail: Array[Polygon2D] = []
+var trail_positions: Array[Vector2] = []
 var sights: Array[Polygon2D] = []
 var arrest: Line2D
 var marks: Array[Vector2] = []
@@ -15,14 +27,24 @@ var pads: Array[Line2D] = []
 var shortcuts: Node2D
 var clock: Node2D
 var pause_hint: Node2D
+var posture_labels: Dictionary[float, Node2D] = {}
+var stamina_track: Panel
+var stamina_bar: Panel
+var release_hint: Node2D
+var status_back: ColorRect
+var status_rows: Array[Node2D] = []
+var alert_seconds := 0
+var alarm_active := false
+var outage_seconds := 0
 
-func box(area: Rect2, ink: Color) -> void:
+func box(area: Rect2, ink: Color) -> ColorRect:
 	var rect := ColorRect.new()
 	rect.position = area.position
 	rect.size = area.size
 	rect.color = ink
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rect)
+	return rect
 
 func line(parent: Node, points: PackedVector2Array, ink: Color, width: float, closed := false) -> Line2D:
 	var stroke := Line2D.new()
@@ -34,11 +56,24 @@ func line(parent: Node, points: PackedVector2Array, ink: Color, width: float, cl
 	parent.add_child(stroke)
 	return stroke
 
-func circle(radius: float) -> PackedVector2Array:
+func circle(radius: float, segments := C.SEGMENTS) -> PackedVector2Array:
 	var points := PackedVector2Array()
-	for i in C.SEGMENTS:
-		points.append(Vector2.from_angle(TAU * i / C.SEGMENTS) * radius)
+	for i in segments:
+		points.append(Vector2.from_angle(TAU * i / segments) * radius)
 	return points
+
+func dashed_circle(parent: Node2D, radius: float, count: int, ink: Color, width: float) -> void:
+	var arc := TAU / count
+	var offset := (1.0 - C.DASH_FRACTION) / 2
+	for i in count:
+		var points := PackedVector2Array()
+		for j in C.DASH_STEPS + 1:
+			var angle := arc * (i + offset + C.DASH_FRACTION * j / C.DASH_STEPS)
+			points.append(Vector2.from_angle(angle) * radius)
+		if i == parent.get_child_count():
+			line(parent, points, ink, width)
+		else:
+			parent.get_child(i).points = points
 
 func wall(area: Rect2, tablet: bool) -> void:
 	if tablet:
@@ -58,12 +93,19 @@ func actor(ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
 	dot.polygon = circle(r)
 	dot.color = ink
 	pivot.add_child(dot)
-	line(pivot, circle(r), C.FRAME_INK, C.EDGE, true)
-	line(pivot, circle(r * C.RING), ink, C.THIN * zoom, true)
+	line(dot, circle(r), C.FRAME_INK, C.EDGE, true)
+	var rim := line(dot, circle(r * C.RING), ink, C.THIN * zoom, true)
+	if beam == light:
+		player_dot = dot
+		solid_rim = rim
+		dashed_rim = Node2D.new()
+		dot.add_child(dashed_rim)
+		dashed_circle(dashed_rim, r * C.RING, C.CROUCH_DASHES, ink, C.EDGE)
+		dashed_rim.hide()
 	var tip := Polygon2D.new()
 	tip.polygon = PackedVector2Array([Vector2(r, -r / 2), Vector2(r * C.POINTER, 0), Vector2(r, r / 2)])
 	tip.color = ink
-	pivot.add_child(tip)
+	dot.add_child(tip)
 	return pivot
 
 func hearing_ring(pivot: Node2D, zoom: float) -> void:
@@ -100,6 +142,18 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		var r := C.PAD_RADIUS
 		line(self, [Vector2(-r, -r), Vector2(r, -r), Vector2(r, r), Vector2(-r, r)], C.EXIT_INK, C.EDGE, true).position = nav.goal
 		arrow(nav.goal, r * C.EXIT_ARROW)
+		noise_ring = line(self, [], C.ALERT, C.NOISE_WIDTH, true)
+		noise_dashes = Node2D.new()
+		noise_ring.add_child(noise_dashes)
+		noise_dashes.hide()
+		set_noise(C.WALK)
+		for alpha in C.TRAIL_ALPHA:
+			var ghost := Polygon2D.new()
+			ghost.polygon = circle(C.RADIUS)
+			ghost.color = Color(C.PLAYER, alpha)
+			ghost.hide()
+			add_child(ghost)
+			trail.append(ghost)
 	for guard in guards:
 		var sight := Polygon2D.new()
 		sight.modulate = C.FEED_CONE if tablet else C.ALERT
@@ -123,7 +177,9 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		light = Polygon2D.new()
 		light.modulate = C.BEAM
 		runner = actor(C.PLAYER, light, 1.0)
+		runner.z_index = C.PLAYER_Z
 		arrest = line(self, circle(C.RADIUS), C.ENEMY, C.EDGE, true)
+		arrest.z_index = C.PLAYER_Z
 		arrest.hide()
 
 func arrow(at: Vector2, r: float) -> void:
@@ -138,6 +194,13 @@ func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 		box(Rect2(0, y, size.x, C.CELL), C.FRAME_INK)
 	Text.write(self, tr("menu.floor") % [stage, C.STAGES], Vector2(C.CELL, top), h, C.CYAN)
 	Text.write(self, tr(data.name), Vector2(C.STAGE_PAD, top), h, C.PAPER)
+	var badge := Vector2(C.STAGE_PAD, C.CELL + top)
+	var badge_width := Text.width(tr("hud.stand"), h) + C.FRAME * 2
+	box(Rect2(C.STAGE_PAD - C.FRAME, C.CELL, badge_width, C.CELL), C.SHADE)
+	posture_labels[C.WALK] = Text.write(self, tr("hud.stand"), badge, h, C.PLAYER)
+	posture_labels[C.CROUCH] = Text.write(self, tr("hud.crouch"), badge, h, C.CYAN)
+	posture_labels[C.RUN] = Text.write(self, tr("hud.run"), badge, h, C.MARK)
+	show_posture(C.WALK)
 	var info := ""
 	if data.blackout_seconds > 0:
 		info = tr("hud.blackout") % [data.blackout_checkpoint, data.blackout_seconds]
@@ -150,9 +213,82 @@ func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 			info = tr("hud.dog") % C.DOG_HEARING_MULTIPLIER
 	if not info.is_empty():
 		Text.write(self, info, Vector2(size.x / 2, top), h, C.MARK, true)
+	status_back = box(Rect2(size.x / 2, C.CELL, 0, C.CELL), C.SHADE)
+	status_back.hide()
 	Text.write(self, tr("hud.save"), Vector2(size.x - C.LEGEND_PAD, bottom), h, C.PAD_INK)
 	arrow(Vector2(size.x - C.EXIT_PAD, bottom + h / 2), h / 2)
 	Text.write(self, tr("hud.exit"), Vector2(size.x - C.EXIT_PAD + C.CELL, bottom), h, C.EXIT_INK)
+	var center := Vector2(size.x / 2, size.y - C.CELL - C.CENTER.y)
+	stamina_track = stamina_panel(self, C.SHADE)
+	stamina_track.position = center - C.STAMINA_BAR / 2
+	stamina_bar = stamina_panel(stamina_track, Color.WHITE)
+	stamina_bar.self_modulate = C.CYAN
+	var hint := center + Vector2(C.STAMINA_BAR.x / 2 + C.FRAME, -C.SMALL / 2)
+	release_hint = Text.write(self, tr("hud.release"), hint, C.SMALL, C.ENEMY)
+	release_hint.hide()
+
+func show_posture(pace: float) -> void:
+	for key in posture_labels:
+		posture_labels[key].visible = key == pace
+
+func stamina_panel(parent: Node, ink: Color) -> Panel:
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(ceili(C.STAMINA_BAR.y / 2))
+	style.bg_color = ink
+	style.shadow_color = C.ENEMY
+	var part := Panel.new()
+	part.add_theme_stylebox_override("panel", style)
+	part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	part.size = C.STAMINA_BAR
+	parent.add_child(part)
+	return part
+
+func show_stamina(seconds: float, exhausted: bool, ticks: int) -> void:
+	var ratio := seconds / C.STAMINA_MAX
+	stamina_bar.size.x = C.STAMINA_BAR.x * ratio
+	stamina_bar.self_modulate = C.CYAN if ratio > C.STAMINA_HIGH else (C.ENEMY if ratio < C.STAMINA_LOW else C.MARK)
+	if exhausted != release_hint.visible:
+		# 即使填充宽度为零，槽边也能显示呼吸效果。
+		stamina_track.get_theme_stylebox("panel").shadow_size = C.STAMINA_GLOW if exhausted else 0
+		release_hint.visible = exhausted
+	var wave := (1.0 + cos(TAU * ticks / C.STAMINA_BLINK_TICKS)) / 2
+	stamina_track.modulate.a = lerpf(C.STAMINA_MIN_ALPHA, 1.0, wave) if exhausted else 1.0
+
+func show_status(ticks: int, alarm: bool, blackout_ticks: int) -> void:
+	var seconds := ceili(float(ticks) / C.HZ)
+	var outage := ceili(float(blackout_ticks) / C.HZ)
+	if seconds == alert_seconds and alarm == alarm_active and outage == outage_seconds:
+		return
+	if alarm and not alarm_active:
+		status_back.color = C.SHADE.lerp(Color.RED, C.FLASH_ALPHA)
+		create_tween().tween_property(status_back, "color", C.SHADE, C.FLASH_SECONDS)
+	alert_seconds = seconds
+	alarm_active = alarm
+	outage_seconds = outage
+	for row in status_rows:
+		row.hide()
+		row.queue_free()
+	status_rows.clear()
+	var items := {}
+	if seconds > 0:
+		items[tr("hud.alert") % seconds] = C.PULSE
+	if alarm:
+		items[tr("hud.alarm")] = C.ENEMY
+	if outage > 0:
+		items[tr("hud.outage") % outage] = C.MARK
+	status_back.visible = not items.is_empty()
+	if items.is_empty():
+		return
+	var x := C.FRAME
+	var y := status_back.position.y + (C.CELL - C.SMALL) / 2
+	for message in items:
+		status_rows.append(Text.write(self, message, Vector2(x, y), C.SMALL, items[message]))
+		x += Text.width(message, C.SMALL) + C.STATUS_GAP
+	var center := status_back.get_rect().get_center().x
+	status_back.size.x = x - C.STATUS_GAP + C.FRAME
+	status_back.position.x = center - status_back.size.x / 2
+	for row in status_rows:
+		row.position.x += status_back.position.x
 
 func hints(size: Vector2, delay_ms: int, settings, device: int) -> void:
 	for row in [shortcuts, clock, pause_hint]:
@@ -205,21 +341,81 @@ func cone(pivot: Node2D, beam: Polygon2D, pose: Transform2D, angle: float, reach
 	beam.polygon = vertices
 	beam.vertex_colors = colors
 
+func set_posture(pace: float) -> void:
+	set_noise(pace)
+	if pace != C.RUN:
+		clear_trail()
+	var crouching := pace == C.CROUCH
+	if crouching == dashed_rim.visible:
+		return
+	solid_rim.visible = not crouching
+	dashed_rim.visible = crouching
+	light_remaining = C.LIGHT_TRANSITION
+	if posture_tween:
+		posture_tween.kill()
+	posture_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var zoom := C.CROUCH_SCALE if crouching else 1.0
+	posture_tween.tween_property(player_dot, "scale", Vector2.ONE * zoom, C.CROUCH_TRANSITION)
+
+func set_noise(pace: float) -> void:
+	var radius: float = C.SOUND[pace]
+	noise_ring.points = circle(radius, C.NOISE_SEGMENTS)
+	noise_ring.default_color = Color(C.ALERT, C.NOISE_ALPHA[pace])
+	dashed_circle(noise_dashes, radius + C.BEVEL, C.NOISE_DASHES, C.ALERT, C.THIN)
+
+func pulse_noise() -> void:
+	if noise_tween:
+		noise_tween.kill()
+	noise_ring.scale = Vector2.ONE * C.NOISE_PULSE
+	noise_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	noise_tween.tween_property(noise_ring, "scale", Vector2.ONE, C.NOISE_SECONDS)
+
+func clear_trail() -> void:
+	trail_positions.clear()
+	for ghost in trail:
+		ghost.hide()
+
+func run_trail(before: Vector2, here: Vector2) -> void:
+	# 0.06 秒不是整数物理帧，在真实路径的相邻采样点间插值。
+	if trail_positions.is_empty():
+		trail_positions.append(before)
+	trail_positions.push_front(here)
+	if trail_positions.size() > ceili(C.TRAIL_INTERVAL_TICKS * trail.size()) + 1:
+		trail_positions.pop_back()
+	for i in trail.size():
+		var age := (i + 1) * C.TRAIL_INTERVAL_TICKS
+		if ceili(age) < trail_positions.size():
+			trail[i].position = trail_positions[floori(age)].lerp(trail_positions[ceili(age)], age - floori(age))
+			trail[i].show()
+
 func show_player(pose: Transform2D, held: bool, progress: float) -> void:
-	cone(runner, light, pose, C.LIGHT_ANGLE, C.LIGHT_RANGE)
+	# 只插值绘制参数，玩家视野判定和碰撞体仍使用原始尺寸。
+	if light_remaining > 0:
+		crouch_mix = lerpf(crouch_mix, float(dashed_rim.visible), minf(1.0, C.DT / light_remaining))
+		light_remaining -= C.DT
+	var angle := lerpf(C.LIGHT_ANGLE, C.CROUCH_ANGLE, crouch_mix)
+	var reach := lerpf(C.LIGHT_RANGE, C.CROUCH_RANGE, crouch_mix)
+	light.self_modulate.a = lerpf(1.0, C.CROUCH_LIGHT_ALPHA, crouch_mix)
+	cone(runner, light, pose, angle, reach)
+	noise_ring.position = pose.origin
 	arrest.visible = held
 	if held:
+		clear_trail()
 		arrest.position = pose.origin
 		arrest.scale = Vector2.ONE * lerpf(C.ARREST_START, C.RING, progress)
 
-func show_guard(id: int, pose: Transform2D, seen: bool, sighted: bool, scan: bool) -> void:
+func show_guard(id: int, pose: Transform2D, seen: bool, sighted: bool, scan: bool, level: int) -> void:
 	enemies[id].visible = seen
 	enemies[id].transform = pose
-	if not scan:
-		return
 	sights[id].visible = sighted
-	if seen and sighted:
-		cone(enemies[id], sights[id], pose, C.VIEW_ANGLE, C.VIEW_RANGE)
+	var reach := C.VIEW_RANGE
+	if level == AlertHistory.NORMAL:
+		sights[id].modulate = C.FEED_CONE if runner == null else C.ALERT
+	else:
+		sights[id].modulate = C.ALERT_CONE_HISTORY if runner == null else C.ALERT_CONE
+		reach *= C.ALERT_VIEW
+	if scan and seen and sighted:
+		cone(enemies[id], sights[id], pose, C.VIEW_ANGLE, reach)
 
 func mark(point: Vector2) -> void:
 	if marks.size() >= C.MAX_MARKS:

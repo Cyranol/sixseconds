@@ -5,6 +5,8 @@ const Delay := preload("res://scripts/delay_buffer.gd")
 const State := preload("res://scripts/guard_state.gd")
 const StepNoise := preload("res://scripts/noise.gd")
 const Replay := preload("res://scripts/replay.gd")
+const Game := preload("res://scripts/main.gd")
+const Guard := preload("res://scripts/guard.gd")
 
 func _pose(tick: int) -> Transform2D:
 	return Transform2D(float(tick), Vector2(tick + 1, -tick))
@@ -38,22 +40,87 @@ func test_guard_patrol_to_lost() -> bool:
 		state.advance(false, true)
 	if state.mode != State.CHASE:
 		return false
-	for tick in C.CHASE_TICKS:
+	for tick in C.BLIND_TICKS:
 		state.advance(false, false)
 	return state.mode == State.LOST
 
-func test_guard_chase_timeout_and_recovery() -> bool:
+func test_guard_chase_distance_and_recovery() -> bool:
 	var state := State.new()
 	state.sense(true, false)
-	for tick in C.CHASE_TICKS:
-		if state.mode != State.CHASE:
-			return false
-		state.advance(false, true)
+	state.advance(false, false, C.CHASE_DISTANCE)
+	if state.mode != State.CHASE:
+		return false
+	state.advance(false, false, C.CHASE_DISTANCE + 1)
 	for tick in C.LOST_TICKS:
 		if state.mode != State.LOST:
 			return false
 		state.advance(false, false)
 	return state.mode == State.PATROL
+
+func test_guard_continuous_blindness() -> bool:
+	var state := State.new()
+	state.sense(true, false)
+	for tick in C.BLIND_TICKS - 1:
+		state.advance(false, false)
+	state.advance(false, true)
+	if state.blind_ticks != 0:
+		return false
+	for tick in C.BLIND_TICKS - 1:
+		state.advance(false, false)
+	if state.mode != State.CHASE:
+		return false
+	state.advance(false, false)
+	return state.mode == State.LOST
+
+func test_guard_chase_max() -> bool:
+	var state := State.new()
+	state.sense(true, false)
+	for tick in C.CHASE_MAX_TICKS - 1:
+		state.advance(false, true)
+	if state.mode != State.CHASE:
+		return false
+	state.advance(false, true)
+	return state.mode == State.LOST
+
+func test_stamina_exhaustion() -> bool:
+	var stamina := Game.Stamina.new()
+	for tick in roundi(C.STAMINA_MAX * C.HZ):
+		if stamina.step(true, false, true, false) != C.RUN:
+			return false
+	if stamina.state != Game.Stamina.EXHAUSTED or stamina.seconds != 0:
+		return false
+	for tick in ceili(C.STAMINA_RESTART * C.HZ / C.STAMINA_REGEN):
+		if stamina.step(true, false, true, false) != C.WALK:
+			return false
+	stamina.step(false, false, true, false)
+	return stamina.state == Game.Stamina.READY and stamina.step(true, false, true, false) == C.RUN
+
+func _guard() -> Guard:
+	return Guard.new({"waypoints": [[0, 0], [1, 0]], "dwell": [0, 0], "speed": 1.0}, AStarGrid2D.new())
+
+func test_alert_restores_parameters() -> bool:
+	var alert := Game.Alert.new()
+	var guard := _guard()
+	var units := [guard]
+	alert.detected(units, C.CENTER)
+	for tick in C.ALERT_TICKS - 1:
+		alert.advance(units)
+	if guard.view_range != C.VIEW_RANGE * C.ALERT_VIEW or guard.speed != C.CELL * C.ALERT_SPEED or guard.chase_speed != C.CHASE * C.ALERT_SPEED:
+		return false
+	alert.advance(units)
+	return alert.ticks == 0 and guard.speed == C.CELL and guard.view_range == C.VIEW_RANGE and guard.chase_speed == C.CHASE
+
+func test_alarm_once_per_alert() -> bool:
+	var alert := Game.Alert.new()
+	var guard := _guard()
+	var units := [guard]
+	if alert.detected(units, C.CENTER) or not alert.detected(units, C.CENTER):
+		return false
+	if not guard.state.alarm_search or alert.detected(units, Vector2.ZERO) or guard.last_target != C.CENTER:
+		return false
+	for tick in C.ALERT_TICKS:
+		alert.advance(units)
+	return not alert.detected(units, C.CENTER) and alert.detected(units, C.CENTER)
 
 func test_guard_arrest_uninterruptible() -> bool:
 	var state := State.new()

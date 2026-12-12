@@ -59,8 +59,25 @@ func build(data: Dictionary) -> String:
 	if data.guards.is_empty():
 		return tr("error.guards")
 	for entry in data.guards:
-		if entry.waypoints.size() < 2 or entry.dwell.size() != entry.waypoints.size():
+		var sentry: bool = entry.get("sentry", false)
+		if sentry and entry.waypoints.size() != 1:
+			return tr("error.sentry_count")
+		if (not sentry and entry.waypoints.size() < 2) or entry.dwell.size() != entry.waypoints.size():
 			return tr("error.path")
+		if sentry:
+			var post := Vector2i(entry.waypoints[0][0], entry.waypoints[0][1])
+			if not entry.has("facing"):
+				push_warning(tr("warning.sentry_facing") % str(post))
+			if not grid.is_in_boundsv(post) or grid.is_point_solid(post):
+				return tr("error.point") % str(post)
+			var open_sides := 0
+			for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var neighbor: Vector2i = post + direction
+				if grid.is_in_boundsv(neighbor) and not grid.is_point_solid(neighbor):
+					open_sides += 1
+			if open_sides < C.SENTRY_OPEN_SIDES:
+				return tr("error.sentry_sides") % str(post)
+			continue
 		var previous: Vector2
 		for i in entry.waypoints.size():
 			var point: Array = entry.waypoints[i]

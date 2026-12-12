@@ -37,7 +37,7 @@ const STROKES := {
 	"键": "4115 2464 1666 464d6a 738576985c 6e8cadee 9484d4d888 86e6 b1bc 8ada",
 	"位": "513518 353e 91b3 65e5 789c d7bc 6eee",
 	"恢": "1115 414e 5264 73e3 9188786b5e a6aa8e a9cdee 977a d6b9",
-	"复": "614417 44d4 46c6c94946 47c7 6a3c 5abd7e 6b9dee",
+	"复": "614324 43d3 45c5c94945 47c7 693c 5bbb8d2e 5b9dee",
 	"默": "1262681812 1474 4149 1a7a 1c1e 3c4e 5c6e 7c8e 86e6 a1a99c8e a8bbee c1d3",
 	"认": "1234 16464d79 a1a98c6e a6bbee",
 	"音": "7193 33c3 4557 b5a7 17e7 49c9ce4e49 4bcb",
@@ -112,6 +112,10 @@ const STROKES := {
 	"玩": "1262 1666 323c 1d6b 82d2 76e6 969a8c6e b6bdcedeea",
 	"家": "7192 1513e3e5 35c5 754717 56789b9d8e6e 77491a 895c1e d6a9 99bbec",
 	"守": "7192 1613e3e6 17e7 a5ad9e7e 495b",
+	"追": "1234 16664b 1e4c8eee a183 7c73d3d676 78e8eb7b",
+	"踪": "1262661612 464c 4969 282d 1e6c 91b3 7573e3e5 86d6 68e8 a8ad9e8e 896c c9ed",
+	"抓": "1464 414d3e2e 1967 e1737a6e a2ae c2c8deee",
+	"到": "1292 521777 6598 555d 2989 1e9c b3ba e1edceae",
 	"卫": "22d2d99a 626e 1eee",
 	"转": "1373 412777 454e 1b79 83e3 76f6 b18aeabd 9cde",
 	"向": "7153 1e13e3edce 56a6ab5b56",
@@ -163,6 +167,10 @@ const STROKES := {
 	"动": "2262 1676 461c6b 596d 85e5ddceae a1a9896e",
 	"跑": "1262671712 474c 4969 282d 1e6c 9175 84e4edceae 87b7ba8a 888c9dcd",
 	"蹲": "1252571712 474c 4969 282d 1e6c 7183 c1b3 63e3 75d5da7a75 939778 b3b8d8 6beb cbceae 8c9d",
+	"站": "3143 1565 273b 665b 1c7a a1a8 a4e4 78d8de7e78",
+	"立": "7193 24d4 467b c69d 1eee",
+	"伏": "513518 353e 65e5 a1a79b6e a5b9ee c1e3",
+	"奔": "23d3 81735616 83a5e6 767a 48c8 1beb 596c3e b9be",
 	"住": "513518 353e 8193 64e4 78d8 a4ae 6eee",
 	"平": "22d2 3457 c4a7 19e9 828e",
 	"板": "1565 414e 46291a 4669 e183895e 86e6ac7e 98abee",
@@ -170,6 +178,13 @@ const STROKES := {
 	"出": "2227d7d2 818e 2a2ededa",
 	"口": "23d3dd2d23",
 	"停": "513518 353e a1b3 63e3 85d5d78785 6a68e8ea 8ada aaad9e",
+	"松": "1565 414e 462a1b 4769 918466 b1c4e6 a76ddd baee",
+	"警": "1272 3133 5153 3315 24747767 3555573735 a184 93e3 d3b687 94b6e7 7889 19e9 3bcb 4cbcbe4e4c",
+	"戒": "14e4 1999 464b3d1e 767d a1a7bbdeeeeb d6ba8d c1e3",
+	"全": "16547181b4e6 46b6 868e 39c9 1eee",
+	"楼": "1565 414e 462a1b 4769 7283 e2c3 a1a8 65e5 a58768 a5c7e8 6aea 987bbcee dabc9d6e",
+	"报": "1464 414d3e2e 1967 72d2d5c6b6 727e 77d7bc9d7e 879abcee",
+	"s": "867535171839799b9c7e3e1d",
 	"犬": "15e5 81866b2e 86acee b1d3",
 	"听": "13737b1b13 e1838a6e 86e6 b6be",
 	"强": "12626626 2629696d5e3e 82d2d58582 87d7da8a87 a5ad 7edc cbee",
@@ -209,6 +224,15 @@ const STROKES := {
 	"R": "1e127294967818 589e"
 }
 
+static func advance(ch: String) -> float:
+	return C.GLYPH_GRID + C.GLYPH_GAP if ch.unicode_at(0) > C.ASCII_MAX else C.LATIN_ADVANCE
+
+static func width(text: String, height: float) -> float:
+	var span := 0.0
+	for ch in text:
+		span += advance(ch)
+	return span * height / C.GLYPH_GRID
+
 static func write(board, text: String, origin: Vector2, height: float, ink: Color, centered := false, limit := INF) -> Node2D:
 	var unit := height / C.GLYPH_GRID
 	var pen := Vector2.ZERO
@@ -224,7 +248,7 @@ static func write(board, text: String, origin: Vector2, height: float, ink: Colo
 				var line: Line2D = board.line(row, points, ink, C.PEN * unit)
 				line.begin_cap_mode = Line2D.LINE_CAP_ROUND
 				line.end_cap_mode = Line2D.LINE_CAP_ROUND
-		pen.x += (C.GLYPH_GRID + C.GLYPH_GAP if ch.unicode_at(0) > C.ASCII_MAX else C.LATIN_ADVANCE) * unit
+		pen.x += advance(ch) * unit
 	if pen.x > limit:
 		row.scale.x = limit / pen.x
 	row.position = origin - pen * row.scale / 2 if centered else origin

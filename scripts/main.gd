@@ -6,6 +6,7 @@ const C := preload("res://scripts/config.gd")
 const Guard := preload("res://scripts/guard.gd")
 const State := preload("res://scripts/guard_state.gd")
 const Buffer := preload("res://scripts/delay_buffer.gd")
+const AlertHistory := preload("res://scripts/alert_history.gd")
 const View := preload("res://scripts/view.gd")
 const Footsteps := preload("res://scripts/footsteps.gd")
 const Replay := preload("res://scripts/replay.gd")
@@ -15,7 +16,63 @@ const Progress := preload("res://scripts/progress.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Settings := preload("res://scripts/settings.gd")
 
+class Stamina:
+	enum { READY, SPRINTING, EXHAUSTED }
+	var state := READY
+	# 用物理帧计量，避免连续减去 1/60 后残留一帧体力。
+	var reserve := C.STAMINA_MAX * C.HZ
+	var seconds: float:
+		get: return reserve / C.HZ
+
+	func step(run: bool, crouch: bool, moving: bool, assist: bool) -> float:
+		if assist:
+			state = READY
+			reserve = C.STAMINA_MAX * C.HZ
+			return C.CROUCH if crouch else (C.RUN if run else C.WALK)
+		if run and moving and not crouch and state != EXHAUSTED and reserve > 0:
+			reserve = maxf(0, reserve - 1)
+			state = EXHAUSTED if reserve == 0 else SPRINTING
+			return C.RUN
+		var regen := C.STAMINA_REGEN * (C.CROUCH_REGEN if crouch else 1.0)
+		reserve = minf(C.STAMINA_MAX * C.HZ, reserve + regen)
+		if state != EXHAUSTED or (not run and seconds >= C.STAMINA_RESTART):
+			state = READY
+		return C.CROUCH if crouch else C.WALK
+
+class Alert:
+	var ticks := 0
+	var alarm := false
+	var level: int:
+		get: return AlertHistory.ALARM if alarm else (AlertHistory.ALERT if ticks > 0 else AlertHistory.NORMAL)
+
+	func advance(units: Array) -> void:
+		if ticks == 0:
+			return
+		ticks -= 1
+		if ticks == 0:
+			alarm = false
+			for unit in units:
+				unit.alerted = false
+
+	func detected(units: Array, point: Vector2) -> bool:
+		if ticks == 0:
+			ticks = C.ALERT_TICKS
+			for unit in units:
+				unit.alerted = true
+			return false
+		if alarm:
+			return false
+		alarm = true
+		for unit in units:
+			unit.investigate(point)
+		return true
+
+var stamina := Stamina.new()
+var alert := Alert.new()
+var alert_history: AlertHistory
 var world: View
+var hud: View
+var posture := C.WALK
 var layer: CanvasLayer
 var tablet: View
 var player: CharacterBody2D
@@ -83,6 +140,9 @@ func _ready() -> void:
 	player.add_child(listener)
 	listener.make_current()
 	add_child(steps)
+	alert_history = AlertHistory.new(data.delay_ms)
+	for tick in alert_history.lag * C.SAMPLE_TICKS + 1:
+		alert_history.record(AlertHistory.NORMAL)
 	for entry in data.guards:
 		var guard := Guard.new(entry, nav.grid, nav.glare)
 		guards.append(guard)
@@ -99,7 +159,6 @@ func _ready() -> void:
 	replay.sample(player.position, guards)
 	add_child(world)
 	world.build(size, nav, false, guards)
-	world.signs(size, data, progress.stage)
 	world.activate(progress.checkpoint)
 	add_child(layer)
 	layer.add_child(tablet)
@@ -124,6 +183,11 @@ func _ready() -> void:
 	var note := Rect2(Vector2.RIGHT * C.ASSIST_BADGE.x, C.ASSIST_BADGE)
 	pause_tag.box(note, C.MENU_BG)
 	Text.write(pause_tag, tr("hud.vision"), note.get_center() - Vector2.DOWN * C.SMALL / 2, C.SMALL, C.PULSE, true)
+	var hud_layer := CanvasLayer.new()
+	add_child(hud_layer)
+	hud = View.new()
+	hud_layer.add_child(hud)
+	hud.signs(size, data, progress.stage)
 	apply_settings()
 	layer.hide()
 
@@ -132,7 +196,8 @@ func apply_settings() -> void:
 	cursor.visible = device == C.PAD
 	pause_tag.visible = settings.assist
 	world.vision_mode = settings.effective_vision()
-	world.hints(size, data.delay_ms, settings, device)
+	world.noise_dashes.visible = settings.assist
+	hud.hints(size, data.delay_ms, settings, device)
 
 func add_body(body: PhysicsBody2D, shape: Shape2D) -> void:
 	var collision := CollisionShape2D.new()
@@ -156,6 +221,8 @@ func check_progress() -> void:
 			world.activate(progress.checkpoint)
 			if progress.checkpoint == data.blackout_checkpoint:
 				blackout_ticks = roundi(data.blackout_seconds * C.HZ)
+	if blackout.visible and blackout_ticks == 0 and layer.visible:
+		update_feed()
 	blackout.visible = blackout_ticks > 0
 	tablet.visible = not blackout.visible
 	if player.position.distance_to(nav.goal) > C.PAD_RADIUS:
@@ -173,7 +240,7 @@ func set_tablet(open: bool) -> void:
 	if open:
 		replay.predict()
 		if data.tablet_once:
-			progress.freeze(histories)
+			progress.freeze(histories, alert_history)
 	else:
 		get_tree().paused = false
 
@@ -191,21 +258,22 @@ func mark(event: InputEvent) -> void:
 			tablet.mark(point)
 
 func update_feed() -> void:
+	if blackout_ticks > 0:
+		return
 	var sample := replay.ticks / C.SAMPLE_TICKS
 	if feed_sample == sample or (data.tablet_once and feed_sample >= 0):
 		return
 	feed_sample = sample
+	var hist_level := progress.snapshot_alert if data.tablet_once else alert_history.delayed()
 	for i in guards.size():
 		var pose := progress.snapshot[i] if data.tablet_once else histories[i].delayed()
-		tablet.show_guard(i, pose, true, guards[i].has_sight(pose.origin), true)
+		tablet.show_guard(i, pose, true, guards[i].has_sight(pose.origin), true, hist_level)
 
 func move_player() -> float:
 	var direction := Input.get_vector("left", "right", "up", "down")
-	var pace := C.WALK
-	if Input.is_action_pressed("crouch"):
-		pace = C.CROUCH
-	elif Input.is_action_pressed("run"):
-		pace = C.RUN
+	var running := Input.is_action_pressed("run")
+	var pace := stamina.step(running, Input.is_action_pressed("crouch"), not direction.is_zero_approx(), settings.assist)
+	hud.show_stamina(stamina.seconds, stamina.state == Stamina.EXHAUSTED, replay.ticks)
 	var before := player.position
 	player.velocity = direction * pace
 	player.move_and_slide()
@@ -216,7 +284,17 @@ func move_player() -> float:
 				facing = aim.normalized()
 		elif player.position != get_global_mouse_position():
 			facing = player.position.direction_to(get_global_mouse_position())
-	return C.SOUND[pace] if steps.update_step(before, player.position) else 0.0
+	var stepped := steps.update_step(before, player.position)
+	var next := C.WALK if pace == C.RUN and before.is_equal_approx(player.position) else pace
+	if next != posture:
+		posture = next
+		hud.show_posture(posture)
+		world.set_posture(posture)
+	if posture == C.RUN:
+		world.run_trail(before, player.position)
+	if stepped:
+		world.pulse_noise()
+	return C.SOUND[pace] if stepped else 0.0
 
 func _physics_process(_delta: float) -> void:
 	if captor != C.NO_GUARD:
@@ -229,10 +307,12 @@ func _physics_process(_delta: float) -> void:
 		if settings.assist:
 			get_tree().paused = true
 			return
+	alert.advance(guards)
 	var scan := replay.ticks % C.SIGHT_TICKS == 0
 	var sound := move_player()
 	var here := player.position
 	var exposed := false
+	var reports: Array[Vector2] = []
 	for i in guards.size():
 		var guard := guards[i]
 		var before := guard.pose()
@@ -241,20 +321,37 @@ func _physics_process(_delta: float) -> void:
 			world.clear_sight[guard] = world.ray(before.origin, here) == here
 		var clear := world.clear_sight[guard]
 		var sees := guard.step(here, clear, sound)
+		if previous == State.RETURN and guard.state.mode != State.PATROL:
+			previous = State.PATROL
+		if previous != State.CHASE and guard.state.mode in [State.CHASE, State.ARREST]:
+			reports.append(guard.last_target)
+			# 回放沿用原有发现事件入口，包含搜索途中重新发现的情况。
+			if previous == State.LOST:
+				previous = State.PATROL
 		replay.observe(i, previous, before, guard, here)
 		boots[i].update_step(before.origin, guard.position)
-		histories[i].record(guard.pose())
 		exposed = exposed or sees or (clear and guard.in_cone(here - guard.position))
 		if guard.state.mode == State.ARREST and captor == C.NO_GUARD:
 			captor = i
+	# 同一帧先完成所有守卫的感知，再统一处理首次和后续发现。
+	for point in reports:
+		alert.detected(guards, point)
+	for i in guards.size():
+		histories[i].record(guards[i].pose())
+	alert_history.record(alert.level)
 	var held := captor != C.NO_GUARD
 	replay.advance(here, guards, exposed, held)
 	if held:
+		for guard in guards:
+			if guard.state.mode == State.LOST:
+				guard.state.enter(State.PATROL)
 		print(tr("hud.arrest"))
 		layer.hide()
 	else:
 		check_progress()
+	hud.show_status(alert.ticks, alert.alarm, blackout_ticks)
 	world.show_player(Transform2D(facing.angle(), here), held, 0.0)
 	for i in guards.size():
 		var guard := guards[i]
-		world.show_guard(i, guard.pose(), world.can_player_see(guard), guard.has_sight(guard.position), scan)
+		var sighted := blackout_ticks == 0 and guard.has_sight(guard.position)
+		world.show_guard(i, guard.pose(), world.can_player_see(guard), sighted, scan, alert.level)
