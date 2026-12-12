@@ -267,6 +267,8 @@ func _input(event: InputEvent) -> void:
 		game.set_tablet(true)
 	elif event.is_action_released("tablet"):
 		game.set_tablet(false)
+	elif event.is_action_pressed("decoy"):
+		game.drop_decoy()
 	elif event.is_action_pressed("pin"):
 		game.mark(event)
 

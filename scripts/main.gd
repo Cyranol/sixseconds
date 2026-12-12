@@ -8,6 +8,7 @@ const State := preload("res://scripts/guard_state.gd")
 const Buffer := preload("res://scripts/delay_buffer.gd")
 const AlertHistory := preload("res://scripts/alert_history.gd")
 const View := preload("res://scripts/view.gd")
+const Decoy := preload("res://scripts/decoy.gd")
 const Footsteps := preload("res://scripts/footsteps.gd")
 const Replay := preload("res://scripts/replay.gd")
 const Verdict := preload("res://scripts/verdict.gd")
@@ -78,6 +79,11 @@ var tablet: View
 var player: CharacterBody2D
 var guards: Array[Guard] = []
 var histories: Array[Buffer] = []
+var decoy := Decoy.new()
+var lure_audio: Footsteps
+var beacon: Line2D
+var lure_text: Node2D
+var lure_caption := ""
 var steps: Footsteps
 var boots: Array[Footsteps] = []
 var facing := Vector2.UP
@@ -166,6 +172,10 @@ func _ready() -> void:
 	add_child(world)
 	world.build(size, nav, false, guards)
 	world.activate(progress.checkpoint)
+	lure_audio = Footsteps.new(C.PLAYER_HZ)
+	add_child(lure_audio)
+	beacon = world.line(world, world.circle(C.DECOY_RING), C.PULSE, C.EDGE, true)
+	beacon.hide()
 	add_child(layer)
 	layer.add_child(tablet)
 	tablet.scale = Vector2.ONE * C.TABLET_SCALE
@@ -204,6 +214,45 @@ func apply_settings() -> void:
 	world.vision_mode = settings.effective_vision()
 	world.noise_dashes.visible = settings.assist
 	hud.hints(size, data.delay_ms, settings, device)
+	update_decoy()
+
+func drop_decoy() -> void:
+	if get_tree().paused or (layer.visible and settings.assist) or not decoy.drop(player.position):
+		return
+	replay.lure = {"tick": replay.ticks, "point": decoy.point}
+	beacon.position = decoy.point
+	lure_audio.position = decoy.point
+	beacon.show()
+	update_decoy()
+
+func update_decoy() -> void:
+	var seconds := ceili(float(decoy.remaining) / C.HZ)
+	var caption := tr("hud.spent")
+	if not decoy.used:
+		caption = tr("hud.decoy") % [settings.label("decoy", device), C.DECOY_TICKS / C.HZ]
+	elif decoy.remaining:
+		caption = tr("hud.armed") % seconds
+		var amount := ceili(C.SEGMENTS * float(decoy.remaining) / C.DECOY_TICKS)
+		beacon.points = world.circle(C.DECOY_RING).slice(0, maxi(2, amount))
+		beacon.closed = false
+	elif decoy.ringing:
+		caption = tr("hud.ringing")
+		var phase := float((decoy.elapsed - C.DECOY_TICKS) % C.STEP_TICKS) / C.STEP_TICKS
+		beacon.closed = true
+		beacon.points = world.circle(lerpf(C.DECOY_RING, C.HEARING, phase))
+		beacon.modulate.a = 1.0 - phase
+	else:
+		beacon.hide()
+	if caption == lure_caption:
+		return
+	lure_caption = caption
+	if lure_text:
+		lure_text.queue_free()
+	else:
+		hud.box(C.DECOY_HUD, C.HUD_PANEL)
+	var at := C.DECOY_HUD.get_center() - Vector2.DOWN * C.SMALL / 2
+	var ink := C.MUTED if decoy.used and not decoy.remaining and not decoy.ringing else C.PULSE
+	lure_text = Text.write(hud, caption, at, C.SMALL, ink, true, C.DECOY_HUD.size.x - C.FRAME)
 
 func add_body(body: PhysicsBody2D, shape: Shape2D) -> void:
 	var collision := CollisionShape2D.new()
@@ -327,6 +376,11 @@ func _physics_process(_delta: float) -> void:
 	alert.advance(guards)
 	var scan := replay.ticks % C.SIGHT_TICKS == 0
 	var sound := move_player()
+	var ping := decoy.advance()
+	if ping:
+		lure_audio.play()
+	if beacon.visible:
+		update_decoy()
 	var here := player.position
 	var exposed := false
 	var reports: Array[Vector2] = []
@@ -337,6 +391,8 @@ func _physics_process(_delta: float) -> void:
 		if scan:
 			world.clear_sight[guard] = world.ray(before.origin, here) == here
 		var clear := world.clear_sight[guard]
+		if ping:
+			guard.lure(decoy.point)
 		var sees := guard.step(here, clear, sound)
 		if previous == State.RETURN and guard.state.mode != State.PATROL:
 			previous = State.PATROL

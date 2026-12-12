@@ -26,6 +26,10 @@ const STAMINA_MIN_ALPHA := 0.35
 const STAMINA_GLOW := 2
 const SOUND := {CROUCH: 1.5 * CELL, WALK: 4 * CELL, RUN: 9 * CELL}
 const STEP_TICKS := roundi(0.45 * HZ)
+const DECOY_TICKS := 6 * HZ
+const DECOY_STEPS := 3
+const DECOY_HUD := Rect2(1028, 32, 234, 32)
+const DECOY_RING := CELL * 0.72
 const NOISE_ALPHA := {CROUCH: 0.12, WALK: 0.28, RUN: 0.5}
 const NOISE_WIDTH := 1.5
 const NOISE_SEGMENTS := 128
@@ -243,6 +247,7 @@ const BINDINGS := {
 	"crouch": [KEY_CTRL, JOY_BUTTON_X],
 	"tablet": [KEY_TAB, JOY_BUTTON_LEFT_SHOULDER],
 	"pin": [-MOUSE_BUTTON_LEFT, JOY_BUTTON_A],
+	"decoy": [KEY_Q, JOY_BUTTON_B],
 	"retry": [KEY_R, JOY_BUTTON_Y]
 }
 const MENU_KEYS := {
@@ -360,8 +365,8 @@ const TRACK_HEIGHT := 8.0
 const VALUE_X := 1042.0
 const HELP_POS := Vector2(184, 804)
 const BIND_POS := Vector2(152, 238)
-const BIND_STEP := 53.0
-const BIND_HEIGHT := 49.0
+const BIND_STEP := 48.0
+const BIND_HEIGHT := 44.0
 const BIND_FIRST := 680.0
 const BIND_GAP := 278.0
 const BIND_WIDTH := 248.0

@@ -17,6 +17,7 @@ var summary: String
 var score: String
 var cursor: ColorRect
 var info: View
+var decoy: Line2D
 var player: Line2D
 var memory: Line2D
 var pins: Array[Line2D] = []
@@ -40,6 +41,9 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 	build_map(history, C.MAP_ORIGIN, nav, tr("replay.history") % (delay_ms / C.MS_PER_SECOND), C.FEED)
 	build_map(live, C.MAP_RIGHT, nav, tr("replay.live"), C.CYAN)
 	draw_tracks()
+	if not replay.lure.is_empty():
+		decoy = live.line(live, live.circle(C.DECOY_RING), C.PULSE, C.REPLAY_PEN, true)
+		decoy.position = replay.lure.point
 	memory = live.line(live, live.circle(C.REPLAY_PIN), C.FEED, C.REPLAY_PEN, true)
 	player = live.line(live, live.circle(C.RADIUS), C.PLAYER_TRACK, C.EVENT_RADIUS, true)
 	for pin in replay.pins:
@@ -137,6 +141,10 @@ func refresh() -> void:
 		history.show_guard(i, pose, true, guards[i].has_sight(pose.origin), true, frame.history_level)
 	blackout.visible = frame.blackout
 	player.position = frame.player
+	if decoy:
+		var age: int = frame.tick - replay.lure.tick
+		decoy.visible = age >= 0 and age < C.DECOY_TICKS + C.DECOY_STEPS * C.STEP_TICKS
+		decoy.scale = Vector2.ONE * (C.HEARING / C.DECOY_RING if age >= C.DECOY_TICKS else 1.0)
 	for i in pins.size():
 		pins[i].visible = replay.pins[i].tick <= frame.tick
 	if info:

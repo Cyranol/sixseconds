@@ -27,6 +27,8 @@ func run() -> void:
 			menu.progress.snapshot.append(Transform2D.IDENTITY)
 		if game.data.blackout_seconds:
 			game.blackout_ticks = C.HZ
+		game.drop_decoy()
+		check(game.decoy.remaining == C.DECOY_TICKS and game.beacon.visible, "decoy available")
 		game.set_tablet(true)
 		await physics_frame
 		await physics_frame

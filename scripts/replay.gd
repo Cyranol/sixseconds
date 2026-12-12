@@ -17,6 +17,7 @@ class Frame:
 
 var frames: Array[Frame] = []
 var pins: Array[Dictionary] = []
+var lure := {}
 var turns := {}
 var detections := {}
 var deadline := 0

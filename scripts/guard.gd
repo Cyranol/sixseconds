@@ -30,6 +30,7 @@ var _sweep_phase := 0.0
 var glare: Array[Rect2]
 var last_target: Vector2
 var scan_facing: Vector2
+var lured := false
 
 func _init(data: Dictionary, navigation: AStarGrid2D, zones: Array[Rect2] = []) -> void:
 	grid = navigation
@@ -101,9 +102,18 @@ func valid_target() -> bool:
 	var cell := Vector2i(last_target / C.CELL)
 	return grid.is_in_boundsv(cell) and not grid.is_point_solid(cell)
 
+func lure(point: Vector2) -> void:
+	if state.mode not in [State.PATROL, State.RETURN] or not StepNoise.heard(position.distance_to(point), C.SOUND[C.RUN], dog):
+		return
+	wait = 0
+	last_target = point
+	lured = true
+	state.enter(State.SUSPICIOUS)
+
 func investigate(point: Vector2) -> void:
 	if state.mode in [State.CHASE, State.ARREST]:
 		return
+	lured = false
 	wait = 0
 	last_target = point
 	state.enter(State.LOST)
@@ -144,16 +154,23 @@ func step(player: Vector2, clear: bool, sound: float) -> bool:
 	var hears := StepNoise.heard(offset.length(), sound, dog)
 	if sees or (hears and not state.alarm_search and (state.mode != State.LOST or state.ticks == 0)):
 		last_target = player
+	if lured and (sees or hears):
+		lured = false
+		if sees:
+			state.enter(State.CHASE)
+		else:
+			state.enter(State.SUSPICIOUS)
 	state.sense(sees, hears)
 	match state.mode:
 		State.PATROL:
 			patrol()
 		State.SUSPICIOUS:
 			if state.ticks == 0:
-				turn = facing.angle_to(offset) / C.TURN_TICKS
+				turn = facing.angle_to(last_target - position) / C.TURN_TICKS
 			facing = facing.rotated(turn)
 			sees = clear and in_cone(offset)
 			if sees:
+				lured = false
 				last_target = player
 		State.CHASE:
 			wait = 0
@@ -169,8 +186,11 @@ func step(player: Vector2, clear: bool, sound: float) -> bool:
 			return sees
 	# 犬可循声开始追击，听觉不重置断视计时。
 	var turning := state.mode == State.SUSPICIOUS
-	var confirmed := sees or (dog and turning)
+	var confirmed := sees or (dog and turning and not lured)
 	state.advance(clear and position.distance_to(player) <= C.CONTACT, confirmed, offset.length())
-	if sentry and turning and state.mode == State.PATROL:
+	if lured and state.mode == State.PATROL:
+		lured = false
+		state.enter(State.LOST)
+	elif sentry and turning and state.mode == State.PATROL:
 		_resume_post()
 	return sees

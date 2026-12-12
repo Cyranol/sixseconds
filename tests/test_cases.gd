@@ -293,3 +293,41 @@ func test_two_clocks_and_ring_limit() -> bool:
 	replay.viewed([_pose(1)], 2)
 	return (replay.frames.size() == C.REPLAY_FRAMES and replay.frames.front().tick == 2 * C.SAMPLE_TICKS
 		and last.viewed and last.frozen and last.feed[0] == _pose(1) and last.history_level == 2 and last.level == 1)
+
+func test_decoy_steps_and_limit() -> bool:
+	var lure := Game.Decoy.new()
+	if lure.advance() or not lure.drop(C.CENTER) or lure.drop(Vector2.ZERO):
+		return false
+	var pulses := []
+	for tick in C.DECOY_TICKS + C.STEP_TICKS * (C.DECOY_STEPS + 1):
+		if lure.advance():
+			pulses.append(tick + 1)
+	return (pulses == [C.DECOY_TICKS, C.DECOY_TICKS + C.STEP_TICKS, C.DECOY_TICKS + 2 * C.STEP_TICKS]
+		and not lure.ringing and lure.point == C.CENTER and not lure.drop(C.CENTER))
+
+func test_decoy_attracts_dog_and_guard_without_alert() -> bool:
+	for dog in [false, true]:
+		var guard := _guard()
+		guard.dog = dog
+		var reach := C.HEARING * (C.DOG_HEARING_MULTIPLIER if dog else 1.0)
+		var destination := guard.position + Vector2.DOWN * reach
+		guard.lure(destination + Vector2.DOWN)
+		if guard.state.mode != State.PATROL:
+			return false
+		guard.lure(destination)
+		for tick in C.TURN_TICKS:
+			guard.step(C.SCREEN, false, 0.0)
+		if guard.last_target != destination or guard.state.mode != State.LOST or not guard.facing.is_equal_approx(Vector2.DOWN):
+			return false
+	return true
+
+func test_decoy_respects_active_chase_and_alarm() -> bool:
+	var guard := _guard()
+	guard.state.enter(State.CHASE)
+	guard.lure(C.CENTER)
+	if guard.state.mode != State.CHASE:
+		return false
+	guard.state.enter(State.PATROL)
+	guard.investigate(C.SCREEN)
+	guard.lure(C.CENTER)
+	return guard.state.alarm_search and guard.last_target == C.SCREEN

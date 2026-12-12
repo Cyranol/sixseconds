@@ -4,6 +4,9 @@ const C := preload("res://scripts/config.gd")
 
 # 每对十六进制字符表示一个笔画坐标，空格分笔。
 const STROKES := {
+	"诱": "1234 16464d69 d162 54e4 a2a7 a47758 a4c7e8 69c9baeacdae 898c6e",
+	"饵": "4116 246455 363d6b 72e2 828d 86c6 89c9 c2ce 6cea",
+	"响": "13535b1b13 a173 6e63e3edce 86c6cb8b86",
 	"最": "32c2c63632 34c4 18e8 383d 787e 3a7a 3c7c 1e7c 99d9bc8e 9abcee",
 	"画": "12e2 54b4bb5b54 57b7 848b 252eded5",
 	"面": "12e2 8275 25d5de2e25 656e a5ae 68a8 6bab",
