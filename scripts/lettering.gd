@@ -6,6 +6,7 @@ const C := preload("res://scripts/config.gd")
 const STROKES := {
 	"体": "513519 343e 56e6 919e 967a4c 96b9ec 7bcb",
 	"力": "25d5ccbd9d 81866a4c1e",
+	"和": "6213 1676 424e 472a1b 466879 8c84d4dc 8bdb",
 	"南": "13e3 8185 2e25d5ddcebe 6678 b698 48c8 4bcb 888e",
 	"指": "1474 414d3e2d 1866 818485d5e4e3 83d2 8e87d7de 8ada 8ddd",
 	"更": "13e3 252adad525 27d7 838a7c5d1e 3b6caeee",
