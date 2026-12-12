@@ -166,6 +166,7 @@ const SONG_FADE := 6.0
 const SONG_DUCK := .28
 const SONG_SILENT := .0001
 const NAV_INTERVAL_MS := 70
+const AUDIO_DRAIN := 0.2
 const D5 := 587.329536
 const BELL_DURATION := 1.15
 const PAD_DURATION := 1.40

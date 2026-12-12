@@ -41,6 +41,8 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	get_viewport().size_changed.connect(center_board)
 	get_window().focus_exited.connect(pause_play)
+	get_tree().auto_accept_quit = false
+	get_window().close_requested.connect(shutdown)
 	center_board()
 	Engine.physics_ticks_per_second = C.HZ
 	Strings.install()
@@ -203,7 +205,7 @@ func choose() -> void:
 		"tape": (panel as Journal).restart_trace()
 		"home", "settings", "bind", "guide": open(action)
 		"resume": resume()
-		"exit": get_tree().quit()
+		"exit": shutdown()
 		"back": back()
 		"reset":
 			settings.reset_keys()
@@ -429,3 +431,16 @@ func contract_complete() -> void:
 	game.personal_best = campaign.record_hell(game.replay.ticks)
 	game.play_cue("power_on")
 	open("win")
+
+func shutdown() -> void:
+	if not is_processing():
+		return
+	set_process(false)
+	set_process_input(false)
+	get_tree().paused = true
+	for type in ["AudioStreamPlayer", "AudioStreamPlayer2D"]:
+		for voice in find_children("*", type, true, false):
+			voice.stop()
+	# 等待混音线程完成本轮回收，避免关闭窗口时截断音频对象的释放。
+	await get_tree().create_timer(C.AUDIO_DRAIN, true, false, true).timeout
+	get_tree().quit()
