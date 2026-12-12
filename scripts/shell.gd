@@ -118,8 +118,13 @@ func choose() -> void:
 		"reset":
 			settings.reset_keys()
 			render()
-		"assist":
-			settings.assist = not settings.assist
+		"assist", "vision_mode":
+			if action == "assist":
+				settings.assist = not settings.assist
+			elif settings.vision_locked():
+				return
+			else:
+				settings.vision_mode = C.FLASHLIGHT if settings.vision_mode == C.OCCLUSION_ONLY else C.OCCLUSION_ONLY
 			settings.save()
 			render()
 		"volume", "opacity": adjust(1)
@@ -141,7 +146,7 @@ func adjust(direction: int) -> void:
 	var action := panel.actions[focus]
 	if action in ["volume", "opacity"]:
 		slider(action, settings.get(action) + direction * C.SLIDER_STEP)
-	elif action == "assist":
+	elif action in ["assist", "vision_mode"]:
 		choose()
 	elif page == "bind" and settings.bindings.has(action):
 		slot = C.KEYBOARD if direction < 0 else C.PAD

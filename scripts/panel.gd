@@ -132,6 +132,9 @@ func options(settings) -> void:
 		var y := pt.y + C.SETTINGS_HEIGHT / 2
 		if action == "assist":
 			label(tr("menu.on") if settings.assist else tr("menu.off"), Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.ACCENT if settings.assist else C.MUTED, true)
+		elif action == "vision_mode":
+			var mode := tr("menu.flashlight") if settings.effective_vision() == C.FLASHLIGHT else tr("menu.occlusion")
+			label(mode, Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.MUTED if settings.vision_locked() else C.ACCENT, true)
 		elif action in ["volume", "opacity"]:
 			var value: int = settings.get(action)
 			var low := C.MIN_OPACITY if action == "opacity" else 0

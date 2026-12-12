@@ -31,7 +31,6 @@ var settings: Settings
 var device: int
 var cursor: Line2D
 var pause_tag: View
-var clear_sight: Array[bool] = []
 var feed_sample := -1
 var data: Dictionary
 var blackout: ColorRect
@@ -87,7 +86,6 @@ func _ready() -> void:
 	for entry in data.guards:
 		var guard := Guard.new(entry, nav.grid, nav.glare)
 		guards.append(guard)
-		clear_sight.append(false)
 		guard.state.arrested.connect(show_verdict)
 		var history := Buffer.new(data.delay_ms)
 		histories.append(history)
@@ -123,6 +121,9 @@ func _ready() -> void:
 	pause_tag.box(Rect2(Vector2.ZERO, C.ASSIST_BADGE), C.PULSE)
 	var tag_center := (C.ASSIST_BADGE - Vector2.DOWN * C.BAR_TYPE) / 2
 	Text.write(pause_tag, tr("hud.assist"), tag_center, C.BAR_TYPE, C.MENU_BG, true)
+	var note := Rect2(Vector2.RIGHT * C.ASSIST_BADGE.x, C.ASSIST_BADGE)
+	pause_tag.box(note, C.MENU_BG)
+	Text.write(pause_tag, tr("hud.vision"), note.get_center() - Vector2.DOWN * C.SMALL / 2, C.SMALL, C.PULSE, true)
 	apply_settings()
 	layer.hide()
 
@@ -130,6 +131,7 @@ func apply_settings() -> void:
 	tablet.modulate.a = float(settings.opacity) / C.PERCENT
 	cursor.visible = device == C.PAD
 	pause_tag.visible = settings.assist
+	world.vision_mode = settings.effective_vision()
 	world.hints(size, data.delay_ms, settings, device)
 
 func add_body(body: PhysicsBody2D, shape: Shape2D) -> void:
@@ -236,14 +238,13 @@ func _physics_process(_delta: float) -> void:
 		var before := guard.pose()
 		var previous := guard.state.mode
 		if scan:
-			clear_sight[i] = world.ray(before.origin, here) == here
-		var sees := guard.step(here, clear_sight[i], sound)
+			world.clear_sight[guard] = world.ray(before.origin, here) == here
+		var clear := world.clear_sight[guard]
+		var sees := guard.step(here, clear, sound)
 		replay.observe(i, previous, before, guard, here)
 		boots[i].update_step(before.origin, guard.position)
 		histories[i].record(guard.pose())
-		var visible_now := clear_sight[i]
-		exposed = exposed or sees or (visible_now and guard.in_cone(here - guard.position))
-		world.show_guard(i, guard.pose(), visible_now, guard.has_sight(guard.position), scan)
+		exposed = exposed or sees or (clear and guard.in_cone(here - guard.position))
 		if guard.state.mode == State.ARREST and captor == C.NO_GUARD:
 			captor = i
 	var held := captor != C.NO_GUARD
@@ -254,3 +255,6 @@ func _physics_process(_delta: float) -> void:
 	else:
 		check_progress()
 	world.show_player(Transform2D(facing.angle(), here), held, 0.0)
+	for i in guards.size():
+		var guard := guards[i]
+		world.show_guard(i, guard.pose(), world.can_player_see(guard), guard.has_sight(guard.position), scan)

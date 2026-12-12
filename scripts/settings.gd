@@ -4,6 +4,7 @@ const C := preload("res://scripts/config.gd")
 var volume := C.VOLUME
 var opacity := C.OPACITY
 var assist := false
+var vision_mode := C.VISION_MODE
 var bindings := C.BINDINGS.duplicate(true)
 
 func _init() -> void:
@@ -13,6 +14,7 @@ func _init() -> void:
 			volume = clampi(int(data.get("volume", volume)), 0, C.PERCENT)
 			opacity = clampi(int(data.get("opacity", opacity)), C.MIN_OPACITY, C.PERCENT)
 			assist = data.get("assist", false) == true
+			vision_mode = clampi(int(data.get("vision_mode", vision_mode)), C.OCCLUSION_ONLY, C.FLASHLIGHT)
 			var saved = data.get("bindings", {})
 			for action in bindings:
 				var pair = saved.get(action)
@@ -21,6 +23,12 @@ func _init() -> void:
 	apply_audio()
 	install()
 
+func vision_locked() -> bool:
+	return assist or C.VISION_MODE == C.OCCLUSION_ONLY
+
+func effective_vision() -> int:
+	return C.OCCLUSION_ONLY if vision_locked() else vision_mode
+
 func apply_audio() -> void:
 	AudioServer.set_bus_mute(C.MASTER_BUS, volume == 0)
 	AudioServer.set_bus_volume_db(C.MASTER_BUS, linear_to_db(float(maxi(1, volume)) / C.PERCENT))
@@ -28,7 +36,8 @@ func apply_audio() -> void:
 func save() -> void:
 	var file := FileAccess.open(C.SETTINGS, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"volume": volume, "opacity": opacity, "assist": assist, "bindings": bindings}))
+		file.store_string(JSON.stringify({"volume": volume, "opacity": opacity, "assist": assist,
+			"vision_mode": vision_mode, "bindings": bindings}))
 	else:
 		push_error(tr("error.save") % FileAccess.get_open_error())
 

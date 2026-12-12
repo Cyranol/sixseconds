@@ -4,6 +4,8 @@ const C := preload("res://scripts/config.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Nav := preload("res://scripts/nav.gd")
 var runner: Node2D
+var vision_mode := C.VISION_MODE
+var clear_sight: Dictionary[RefCounted, bool] = {}
 var enemies: Array[Node2D] = []
 var light: Polygon2D
 var sights: Array[Polygon2D] = []
@@ -64,6 +66,14 @@ func actor(ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
 	pivot.add_child(tip)
 	return pivot
 
+func hearing_ring(pivot: Node2D, zoom: float) -> void:
+	var radius := C.HEARING * C.DOG_HEARING_MULTIPLIER
+	var ink := Color(C.DOG_INK, C.DOG_RING_ALPHA)
+	line(pivot, circle(radius), ink, C.DOG_RING_WIDTH * zoom, true)
+	for i in C.DOG_TICKS:
+		var axis := Vector2.from_angle(TAU * i / C.DOG_TICKS)
+		line(pivot, [axis * (radius - C.DOG_TICK_LENGTH), axis * radius], ink, C.EDGE * zoom)
+
 func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
 	if tablet:
@@ -95,7 +105,20 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		sight.modulate = C.FEED_CONE if tablet else C.ALERT
 		sights.append(sight)
 		var color := C.FEED if tablet else C.ENEMY
-		enemies.append(actor(C.DOG_INK if guard.dog else color, sight, C.DOT_SCALE if tablet else 1.0))
+		var zoom := C.DOT_SCALE if tablet else 1.0
+		var enemy := actor(C.DOG_INK if guard.dog else color, sight, zoom)
+		enemies.append(enemy)
+		enemy.hide()
+		if guard.dog:
+			if tablet:
+				# 将听觉环裁在平板边框内，避免越界叠到实况上。
+				var clip := Control.new()
+				clip.size = size
+				clip.clip_contents = true
+				clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				add_child(clip)
+				enemy.reparent(clip)
+			hearing_ring(enemy, zoom)
 	if not tablet:
 		light = Polygon2D.new()
 		light.modulate = C.BEAM
@@ -154,6 +177,20 @@ func ray(origin: Vector2, end: Vector2) -> Vector2:
 	var query := PhysicsRayQueryParameters2D.create(origin, end, C.WALL_LAYER)
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	return hit.get("position", end)
+
+func can_player_see(guard_like) -> bool:
+	if not clear_sight[guard_like]:
+		return false
+	if vision_mode == C.OCCLUSION_ONLY:
+		return true
+	var offset: Vector2 = guard_like.position - runner.position
+	var distance := offset.length()
+	if distance <= C.NEAR_VISION:
+		return true
+	if distance > C.LIGHT_RANGE:
+		return false
+	var angle := absf(runner.transform.x.angle_to(offset))
+	return angle <= C.LIGHT_ANGLE / 2 or is_equal_approx(angle, C.LIGHT_ANGLE / 2)
 
 func cone(pivot: Node2D, beam: Polygon2D, pose: Transform2D, angle: float, reach: float) -> void:
 	pivot.transform = pose
