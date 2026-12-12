@@ -526,3 +526,13 @@ func mark(point: Vector2) -> void:
 	pin.position = point
 	for axis in [Vector2.RIGHT, Vector2.DOWN]:
 		line(pin, [-axis * C.RADIUS, axis * C.RADIUS], C.MARK, C.EDGE)
+
+func archive_icon(at: Vector2) -> Node2D:
+	var icon := Node2D.new()
+	add_child(icon)
+	icon.position = at
+	var r := C.ARCHIVE_RADIUS
+	glow(icon, Vector2.ZERO, C.CELL, Color(C.ARCHIVE_INK, C.WASH_ALPHA))
+	line(icon, [Vector2.UP * r, Vector2.RIGHT * r, Vector2.DOWN * r, Vector2.LEFT * r], C.ARCHIVE_INK, C.EDGE, true)
+	line(icon, [Vector2.LEFT * C.BEVEL, Vector2.RIGHT * C.BEVEL], C.PAPER, C.EDGE)
+	return icon

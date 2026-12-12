@@ -133,12 +133,14 @@ func home(progress) -> void:
 		var info := tr("menu.floor") % [progress.stage, C.STAGES] + "    " + tr("menu.saved") % [progress.checkpoint, C.CHECKPOINTS]
 		label(info, C.HOME_STATUS, C.SMALL, C.MUTED)
 
-func stages(maps: Array) -> void:
+func stages(maps: Array, archives: Array) -> void:
 	var step := minf(C.LIST_STEP, (C.FOOT_Y - C.SMALL - C.NAV_HEIGHT - C.LIST_POS.y) / maps.size())
 	for i in maps.size():
 		var pt := C.LIST_POS + Vector2.DOWN * step * i
 		var cell := Rect2(pt, Vector2(C.LIST_WIDTH, minf(step - C.BEVEL, C.LIST_HEIGHT)))
 		row("level", tr("menu.level") % [i + C.FIRST_STAGE, tr(maps[i].name)], cell)
+		if i + C.FIRST_STAGE in archives:
+			archive_icon(Vector2(cell.end.x - C.CELL * 2, cell.get_center().y))
 		var notch := Vector2(cell.end.x-C.CELL, cell.get_center().y)
 		if focus == i:
 			line(self,[notch-Vector2.ONE*C.BEVEL,notch,notch+Vector2(-1,1)*C.BEVEL],C.ACCENT,C.EDGE)
@@ -219,7 +221,8 @@ func bindings(settings, slot: int, listening: bool) -> void:
 		row(command, tr("menu." + command), Rect2(pt, Vector2(C.SETTINGS_WIDTH, C.BIND_HEIGHT)))
 	label(tr("menu.swap"), Vector2(C.BIND_POS.x, C.BIND_FOOT), C.SMALL, C.MUTED)
 
-func result(stage: int, replay, stage_name: String) -> void:
+func result(stage: int, replay, stage_name: String, collected: int) -> void:
+	label(tr("score.archive") % [collected, C.STAGES], C.ARCHIVE_TOTAL, C.BODY, C.ARCHIVE_INK, true)
 	Text.write(self,tr("menu.complete") if stage == C.STAGES else tr("menu.cleared"),C.HEAD_POS,C.TITLE_SIZE,C.PAPER,false,INF,C.HEAD_PEN)
 	label(tr("menu.level") % [stage, stage_name], Vector2(C.RANK_CENTER.x, C.HEAD_POS.y), C.BODY, C.ACCENT, true)
 	label(tr("score.accuracy"), C.RESULT_TITLE, C.BODY, C.MUTED)

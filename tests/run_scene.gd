@@ -19,6 +19,7 @@ func run() -> void:
 	check(menu.panel != null and menu.page == "home", "home")
 	menu.progress = Cases.InMemoryProgress.new()
 	menu.settings.assist = false
+	menu.progress.archives.clear()
 	for stage in range(C.FIRST_STAGE, C.STAGES + 1):
 		menu.progress.select(stage)
 		menu.play()
@@ -60,6 +61,24 @@ func run() -> void:
 		menu.open("home")
 		await process_frame
 	# 最后一组短音在音频线程释放后再退出。
+	await create_timer(C.DT * C.STEP_TICKS).timeout
+	menu.progress.select(C.FIRST_STAGE)
+	menu.play()
+	var trial := menu.game
+	var direct := trial.replay.target_ticks
+	trial.player.position = trial.nav.archive
+	trial.check_progress()
+	check(trial.carrying and trial.replay.target_ticks > direct and not trial.archive.visible, "archive detour")
+	trial.player.position = trial.nav.checkpoints.front()
+	trial.check_progress()
+	menu.play()
+	trial = menu.game
+	check(trial.carrying and not trial.archive.visible, "archive checkpoint")
+	trial.player.position = trial.nav.goal
+	trial.check_progress()
+	check(menu.progress.archives == [C.FIRST_STAGE] and not menu.progress.carrying, "archive delivered")
+	menu.open("home")
+	menu.open("stages")
 	await create_timer(C.DT * C.STEP_TICKS).timeout
 	print("Scene checks: ", "FAILED" if failed else "PASS")
 	quit(1 if failed else 0)

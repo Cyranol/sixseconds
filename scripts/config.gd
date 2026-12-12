@@ -235,6 +235,10 @@ const PEN := 1.12
 const ASCII_MAX := 127
 
 const PAD_RADIUS := CELL * 0.7
+const ARCHIVE_INK := Color("afa2ff")
+const ARCHIVE_RADIUS := CELL * 0.46
+const ARCHIVE_HUD := Vector2(1074, 932)
+const ARCHIVE_TOTAL := Vector2(904, 735)
 const PAD_INK := Color("ffd36b")
 const EXIT_INK := Color("73ffc2")
 const DOG_INK := Color("e5a5ff")

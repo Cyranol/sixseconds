@@ -104,6 +104,10 @@ var data: Dictionary
 var blackout: ColorRect
 var blackout_ticks := 0
 var replay := Replay.new()
+var archive: Node2D
+var archive_label: Node2D
+var carrying := false
+var departure: Vector2
 var captor := C.NO_GUARD
 var verdict: Verdict
 
@@ -145,11 +149,9 @@ func _ready() -> void:
 		shape.size = area.size
 		add_body(wall, shape)
 	player.position = nav.spawn if progress.checkpoint == 0 else nav.checkpoints[progress.checkpoint - 1]
-	var route := nav.grid.get_point_path(Vector2i(player.position / C.CELL), Vector2i(nav.goal / C.CELL))
-	var length := 0.0
-	for i in range(1, route.size()):
-		length += route[i - 1].distance_to(route[i])
-	replay.target_ticks = ceili(length / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
+	departure = player.position
+	carrying = progress.carrying or progress.stage in progress.archives
+	replay.target_ticks = ceili(nav.distance(departure, nav.goal) / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
 	player.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	player.collision_layer = 0
 	player.collision_mask = C.WALL_LAYER
@@ -212,6 +214,10 @@ func _ready() -> void:
 	hud = View.new()
 	hud_layer.add_child(hud)
 	hud.signs(size, data, progress.stage)
+	if nav.archive != Vector2.ZERO:
+		archive = world.archive_icon(nav.archive)
+		hud.archive_icon(C.ARCHIVE_HUD - Vector2(C.CELL, -C.BAR_TYPE / 2))
+		show_archive()
 	apply_settings()
 	layer.hide()
 
@@ -287,7 +293,19 @@ func show_verdict() -> void:
 	add_child(verdict)
 	verdict.present(replay, captor, nav, guards, data.delay_ms, settings.label("retry", device), device)
 
+func show_archive() -> void:
+	archive.visible = not carrying
+	if archive_label:
+		archive_label.queue_free()
+	archive_label = Text.write(hud, tr("hud.archive") % int(carrying), C.ARCHIVE_HUD, C.BAR_TYPE, C.ARCHIVE_INK)
+
 func check_progress() -> void:
+	if archive and not carrying and player.position.distance_to(nav.archive) <= C.PAD_RADIUS:
+		carrying = true
+		var length := nav.distance(departure, nav.archive) + nav.distance(nav.archive, nav.goal)
+		replay.target_ticks = ceili(length / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
+		show_archive()
+		play_cue("power_on")
 	if blackout_ticks > 0:
 		blackout_ticks -= 1
 		if blackout_ticks == 0:
@@ -295,6 +313,7 @@ func check_progress() -> void:
 	for i in range(progress.checkpoint, nav.checkpoints.size()):
 		if player.position.distance_to(nav.checkpoints[i]) <= C.PAD_RADIUS:
 			progress.checkpoint = i + 1
+			progress.carrying = carrying
 			progress.save()
 			world.activate(progress.checkpoint)
 			if progress.checkpoint == data.blackout_checkpoint:
@@ -309,7 +328,7 @@ func check_progress() -> void:
 	set_physics_process(false)
 	layer.hide()
 	replay.finish()
-	progress.next_stage()
+	progress.next_stage(carrying)
 	cleared.emit()
 
 func set_tablet(open: bool) -> void:

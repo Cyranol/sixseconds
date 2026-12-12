@@ -7,6 +7,7 @@ var checkpoints: Array[Vector2] = []
 var glare: Array[Rect2] = []
 var spawn: Vector2
 var goal: Vector2
+var archive := Vector2.ZERO
 
 static func center(cell: Vector2i) -> Vector2:
 	return Vector2(cell) * C.CELL + C.CENTER
@@ -56,6 +57,11 @@ func build(data: Dictionary) -> String:
 		if not reachable(start, cell) or checkpoints.has(center(cell)):
 			return tr("error.pad")
 		checkpoints.append(center(cell))
+	if data.has("archive"):
+		var cell := Vector2i(data.archive[0], data.archive[1])
+		archive = center(cell)
+		if not reachable(start, cell) or archive in [spawn, goal] or checkpoints.has(archive):
+			return tr("error.point") % cell
 	if data.guards.is_empty():
 		return tr("error.guards")
 	for entry in data.guards:
@@ -88,3 +94,10 @@ func build(data: Dictionary) -> String:
 				return tr("error.wall") % cell
 			previous = center(cell)
 	return ""
+
+func distance(from: Vector2, to: Vector2) -> float:
+	var path := grid.get_point_path(Vector2i(from / C.CELL), Vector2i(to / C.CELL))
+	var length := 0.0
+	for i in range(1, path.size()):
+		length += path[i - 1].distance_to(path[i])
+	return length

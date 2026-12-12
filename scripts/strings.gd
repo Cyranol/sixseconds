@@ -96,6 +96,8 @@ const ZH := {
 	"hud.live": "%s   实时",
 	"hud.lesson": "平板延迟   脚步声实时",
 	"score.total": "综合评分 %d    被发现 %d 次",
+	"hud.archive": "档案  %d / 1",
+	"score.archive": "档案记录  %d / %d",
 	"hud.save": "1 / 2  存档",
 	"hud.exit": "出口",
 	"hud.assist": "已暂停",

@@ -8,6 +8,7 @@
   "tablet_once": false,
   "spawn": {"x":3,"y":26},
   "goal": {"x":36,"y":3},
+  "archive": [28,18],
   "checkpoints": [[9,17],[27,9]],
   "walls": [
     [0,0,40,1],

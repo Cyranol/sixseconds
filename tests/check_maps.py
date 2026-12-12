@@ -49,6 +49,10 @@ def audit(number):
     assert goal in steps and len(steps) == len(floor), "出口不可达或存在孤立地面"
     stops = [start, *map(tuple, data["checkpoints"]), goal]
     assert len(set(stops)) == 4 and set(stops) <= floor, "检查点无效"
+    archive = tuple(data["archive"])
+    assert archive in floor and archive not in stops, "档案位置无效"
+    detour = steps[archive] + distances(archive, floor)[goal]
+    assert detour > steps[goal], "档案应当位于支路上"
     via = sum(distances(a, floor)[b] for a, b in zip(stops, stops[1:]))
 
     assert len(data["guards"]) == COUNTS[number - 1], "巡逻单位数量不符"
@@ -82,10 +86,10 @@ def audit(number):
     if number == 8:
         assert coverage >= 85, f"第八关覆盖不足 {coverage:.2f}%"
     return (f"{number:02} | {len(walls)} | {density:.2f}% | {len(floor)} | "
-            f"{len(hazard)} | {coverage:.2f}% | {steps[goal]} | {via} | {'有' if safe else '无'}")
+            f"{len(hazard)} | {coverage:.2f}% | {steps[goal]} | {via} | {detour} | {'有' if safe else '无'}")
 
 
 if __name__ == "__main__":
-    print("关卡 | 墙格 | 墙占比 | 可走格 | 危险格 | 危险带覆盖率 | 最短步数 | 依次经两检查点 | 纯安全路径")
+    print("关卡 | 墙格 | 墙占比 | 可走格 | 危险格 | 危险带覆盖率 | 最短步数 | 依次经两检查点 | 经档案 | 纯安全路径")
     for level in range(1, len(COUNTS) + 1):
         print(audit(level))

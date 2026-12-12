@@ -52,11 +52,11 @@ func render() -> void:
 	panel.frame(page, focus, device, listening)
 	match page:
 		"home": panel.home(progress)
-		"stages": panel.stages(maps)
+		"stages": panel.stages(maps, progress.archives)
 		"settings": panel.options(settings)
 		"bind": panel.bindings(settings, slot, listening)
 		"pause": panel.buttons(C.PAUSE_ROW, ["resume", "settings", "home"])
-		"result": panel.result(stage, game.replay, tr(game.data.name))
+		"result": panel.result(stage, game.replay, tr(game.data.name), progress.archives.size())
 
 func open(target: String, selected := 0) -> void:
 	page = target
