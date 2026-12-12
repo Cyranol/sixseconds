@@ -19,6 +19,8 @@ var campaign: Progress
 var save_point := 0
 var game: Game
 var stage: int
+var hell := false
+var failure := ""
 var overlay := CanvasLayer.new()
 var panel: PanelView
 var maps: Array[Dictionary] = []
@@ -70,12 +72,14 @@ func render() -> void:
 		"home": panel.home(progress, tr(maps[progress.stage - C.FIRST_STAGE].name))
 		"stages", "saves", "practice": panel.stages(maps, progress, page, save_point)
 		"journal": (panel as Journal).display(maps, progress)
+		"hell", "fail", "win":
+			panel.contract(maps.back(), campaign if campaign else progress, page, game, failure)
 		"settings": panel.options(settings)
 		"bind": panel.bindings(settings, slot, listening)
 		"pause":
 			panel.buttons(C.PAUSE_ROW, ["resume", "settings", "home"])
 			if progress.practice:
-				panel.label(tr("menu.trial"), C.TRIAL_NOTE, C.SMALL, C.PULSE, true)
+				panel.label(tr("hell.try" if hell else "menu.trial"), C.TRIAL_NOTE, C.SMALL, C.PULSE, true)
 		"result":
 			panel.result(stage, game.replay, tr(game.data.name), progress.archives.size())
 			panel.unlock_status(stage, progress, maps)
@@ -93,6 +97,8 @@ func open(target: String, selected := 0) -> void:
 	focus = selected
 	listening = false
 	dragging = false
+	if target == "home":
+		hell = false
 	if target == "home" and game:
 		game.queue_free()
 		game = null
@@ -129,7 +135,12 @@ func play(from_start := false) -> void:
 	stage = progress.stage
 	game = Game.new(progress, settings, device, maps[stage - C.FIRST_STAGE])
 	game.checkpoint = 0 if from_start else progress.checkpoint
-	game.cleared.connect(open.bind("result"))
+	game.hell = hell
+	if hell:
+		game.failed.connect(contract_failed)
+		game.cleared.connect(contract_complete)
+	else:
+		game.cleared.connect(open.bind("result"))
 	add_child(game)
 
 func back() -> void:
@@ -138,7 +149,7 @@ func back() -> void:
 		"bind": open("settings", C.OPTION_ROWS.find("bind"))
 		"settings": open("pause" if game else "home")
 		"practice": open("stages", progress.stage - C.FIRST_STAGE)
-		"stages", "saves", "result", "journal": open("home")
+		"stages", "saves", "result", "journal", "hell", "win", "fail": open("home")
 		"pause": resume()
 
 func choose() -> void:
@@ -147,6 +158,14 @@ func choose() -> void:
 		music.click(true)
 	match action:
 		"continue", "next": play()
+		"hell": open("hell")
+		"strike", "repeat":
+			if not hell:
+				campaign = progress
+				progress = Progress.new(true)
+			hell = true
+			progress.select(C.STAGES)
+			play(true)
 		"start":
 			progress.select(C.FIRST_STAGE)
 			play()
@@ -354,6 +373,10 @@ func _input(event: InputEvent) -> void:
 			game.device = device
 			game.apply_settings()
 	if panel:
+		if page in ["fail","win"] and event.is_action_pressed("retry") and not event is InputEventMouseButton:
+			focus = panel.actions.find("repeat")
+			choose()
+			return
 		menu_input(event)
 		return
 	if game.verdict:
@@ -389,3 +412,13 @@ func _process(delta: float) -> void:
 		game.hud.pause_hover.visible = not panel and not game.verdict and game.captor == C.NO_GUARD
 	if game and not panel:
 		game.move_cursor(delta)
+
+func contract_failed(reason: String) -> void:
+	failure = reason
+	game.play_cue("power_off")
+	open("fail")
+
+func contract_complete() -> void:
+	game.personal_best = campaign.record_hell(game.replay.ticks)
+	game.play_cue("power_on")
+	open("win")

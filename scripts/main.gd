@@ -1,6 +1,7 @@
 extends Node2D
 
 signal cleared
+signal failed(reason: String)
 
 const C := preload("res://scripts/config.gd")
 const Relay := preload("res://scripts/relay.gd")
@@ -124,6 +125,10 @@ var carrying := false
 var departure: Vector2
 var full_run := false
 var personal_best := false
+var hell := false
+var restricted_assist: bool:
+	get: return settings.assist and not hell
+var timer_row: Node2D
 var relay: Relay
 var circuit := RelayView.new()
 var tip: View
@@ -249,7 +254,7 @@ func _ready() -> void:
 	add_child(hud_layer)
 	hud = View.new()
 	hud_layer.add_child(hud)
-	hud.signs(size, data, progress.stage)
+	hud.signs(size, data, progress.stage, hell)
 	hud.box(C.ECHO_HUD, C.HUD_PANEL)
 	echo_meter = hud.box(Rect2(C.ECHO_HUD.position + Vector2.DOWN * (C.ECHO_HUD.size.y - C.EDGE), Vector2(0, C.EDGE)), C.ECHO_INK)
 	if nav.archive != Vector2.ZERO:
@@ -258,7 +263,10 @@ func _ready() -> void:
 		show_archive()
 	apply_settings()
 	layer.hide()
-	if not progress.practice and full_run and progress.stage not in progress.cleared:
+	if hell:
+		notify(tr("hell.quest") % C.HELL_SECONDS, C.ENEMY)
+		update_timer()
+	elif not progress.practice and full_run and progress.stage not in progress.cleared:
 		match progress.stage:
 			C.Room.POWER: notify(tr("hud.first") % settings.label("tablet",device), C.ACCENT, C.NOTE_FIRST)
 			C.Room.ARCHIVE: notify(tr("hud.second"), C.PULSE, C.NOTE_FIRST)
@@ -269,17 +277,17 @@ func _ready() -> void:
 func apply_settings() -> void:
 	tablet.modulate.a = float(settings.opacity) / C.PERCENT
 	cursor.visible = device == C.PAD
-	pause_tag.visible = settings.assist
+	pause_tag.visible = restricted_assist
 	mark_bar.configure(tablet, settings, device)
-	world.vision_mode = settings.effective_vision()
-	world.noise_dashes.visible = settings.assist
+	world.vision_mode = C.FLASHLIGHT if hell else settings.effective_vision()
+	world.noise_dashes.visible = restricted_assist
 	hud.hints(size, data.delay_ms, settings, device)
 	update_decoy()
 	echo_key = settings.label("echo", device)
 	update_echo()
 
 func trigger_echo() -> void:
-	if get_tree().paused or (layer.visible and settings.assist) or not echo.start():
+	if get_tree().paused or (layer.visible and restricted_assist) or not echo.start():
 		return
 	replay.echo = echo
 	replay.echo_tick = replay.ticks
@@ -320,7 +328,7 @@ func play_cue(key: String) -> void:
 	cues.append(voice)
 
 func drop_decoy() -> void:
-	if get_tree().paused or (layer.visible and settings.assist) or not decoy.drop(player.position):
+	if get_tree().paused or (layer.visible and restricted_assist) or not decoy.drop(player.position):
 		return
 	replay.lure = {"tick": replay.ticks, "point": decoy.point}
 	beacon.position = decoy.point
@@ -388,7 +396,7 @@ func check_progress() -> void:
 		var length := nav.distance(departure, nav.archive) + nav.distance(nav.archive, nav.goal)
 		replay.target_ticks = ceili(length / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
 		show_archive()
-		notify(tr("hud.archive_ok"), C.ARCHIVE_INK)
+		notify(tr("hell.saved" if hell else "hud.archive_ok"), C.ARCHIVE_INK)
 		play_cue("power_on")
 	if blackout_ticks > 0:
 		blackout_ticks -= 1
@@ -398,7 +406,8 @@ func check_progress() -> void:
 		if player.position.distance_to(nav.checkpoints[i]) <= C.PAD_RADIUS:
 			checkpoint = i + 1
 			progress.reach(checkpoint, carrying)
-			notify(tr("hud.save_ok") % checkpoint, C.PAD_INK)
+			if not hell:
+				notify(tr("hud.save_ok") % checkpoint, C.PAD_INK)
 			world.activate(checkpoint)
 			if checkpoint == data.blackout_checkpoint:
 				blackout_ticks = roundi(data.blackout_seconds * C.HZ)
@@ -412,13 +421,18 @@ func check_progress() -> void:
 		mark_bar.cancel_hold()
 	if player.position.distance_to(nav.goal) > C.PAD_RADIUS:
 		return
+	if hell and not carrying:
+		if not tip_left:
+			notify(tr("hell.need"), C.ARCHIVE_INK)
+		return
 	set_physics_process(false)
 	layer.hide()
 	replay.finish()
 	record_frame(true)
-	if full_run:
-		personal_best = progress.record_run(replay, synced)
-	progress.next_stage(carrying)
+	if not hell:
+		if full_run:
+			personal_best = progress.record_run(replay, synced)
+		progress.next_stage(carrying)
 	cleared.emit()
 
 func set_tablet(open: bool) -> void:
@@ -478,7 +492,7 @@ func update_feed() -> void:
 func move_player() -> float:
 	var direction := Input.get_vector("left", "right", "up", "down")
 	var running := Input.is_action_pressed("run")
-	var pace := stamina.step(running, Input.is_action_pressed("crouch"), not direction.is_zero_approx(), settings.assist)
+	var pace := stamina.step(running, Input.is_action_pressed("crouch"), not direction.is_zero_approx(), restricted_assist)
 	hud.show_stamina(stamina.seconds, stamina.state == Stamina.EXHAUSTED, replay.ticks)
 	var before := player.position
 	player.velocity = direction * pace
@@ -513,7 +527,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	if layer.visible:
 		update_feed()
-		if settings.assist:
+		if restricted_assist:
 			get_tree().paused = true
 			return
 	alert.advance(guards)
@@ -538,7 +552,8 @@ func _physics_process(_delta: float) -> void:
 	update_relay(here)
 	if muted or relay.mute:
 		sound = 0.0
-	if relay.crossed(previous_position, here):
+	var breach := relay.crossed(previous_position, here)
+	if breach and not hell:
 		trigger_breach(here)
 	var exposed := false
 	var reports: Array[Vector2] = []
@@ -578,6 +593,22 @@ func _physics_process(_delta: float) -> void:
 	alert_history.record(alert.level)
 	var held := captor != C.NO_GUARD
 	replay.advance(here, guards, exposed or not reports.is_empty(), held)
+	if hell:
+		if replay.ticks % C.HZ == 0:
+			update_timer()
+		var cause := ""
+		if breach:
+			cause = "hell.fail_red"
+		elif held or not reports.is_empty():
+			cause = "hell.fail_sight"
+		elif replay.ticks >= C.HELL_SECONDS*C.HZ and (not carrying or here.distance_to(nav.goal) > C.PAD_RADIUS):
+			cause = "hell.fail_time"
+		if cause != "":
+			set_physics_process(false)
+			record_frame(true)
+			layer.hide()
+			failed.emit(cause)
+			return
 	if held:
 		for guard in guards:
 			if guard.state.mode == State.LOST:
@@ -622,13 +653,14 @@ func update_relay(here: Vector2) -> void:
 	circuit.refresh(here, ghost)
 	if relay.mute:
 		if relay.mute % C.HZ == 0:
-			notify(tr("hud.link") % (relay.mute / C.HZ), C.LINK_TINT, C.HZ)
+			notify(tr("hud.link") % (relay.mute / C.HZ), C.LINK_TINT, C.HZ + C.NOTE_FADE)
 	elif relay.contact >= 0 and not echo.used:
-		if relay.contact != relay.visited and (was != relay.contact or not tip_synced):
+		if was != relay.contact:
+			tip_synced = false
+			notify(tr("hud.echo_hold" if relay.contact != relay.visited else "hud.echo_help"), C.LINK_TINT)
+		if relay.contact != relay.visited and not tip_synced and echo.ready:
 			notify(tr("hud.echo_match") % echo_key, C.LINK_TINT)
 			tip_synced = true
-		elif was != relay.contact:
-			notify(tr("hud.echo_help") % echo_key, C.LINK_TINT)
 	elif not tip_seen and layer.visible and progress.stage == C.FIRST_STAGE:
 		tip_seen = true
 		notify(tr("hud.first_open") % settings.label("tablet",device), C.PULSE)
@@ -642,3 +674,9 @@ func trigger_breach(here: Vector2) -> void:
 	replay.sightings += 1
 	play_cue("alarm")
 	notify(tr("hud.signal"), C.ENEMY)
+
+func update_timer() -> void:
+	if timer_row:
+		timer_row.queue_free()
+	var left := C.HELL_SECONDS - replay.ticks / C.HZ
+	timer_row = Text.write(hud,tr("hell.title") % left,C.HELL_CLOCK,C.BAR_TYPE,C.ENEMY,true)

@@ -48,7 +48,7 @@ func display(maps: Array, progress) -> void:
 	corners(rect.grow(C.BEVEL),accent)
 	var grade := "-"
 	if entry.has("time"):
-		var raw: Array = entry.route
+		var raw := PackedInt32Array(entry.route)
 		for i in range(0, raw.size(), C.LOG_ROUTE_POINTS):
 			path.append(C.LOG_MAP + Vector2(raw[i], raw[i+1])*C.LOG_SCALE)
 		line(self,path,Color(C.PAPER, C.HALO_ALPHA), C.LOG_TRACE)
@@ -57,7 +57,7 @@ func display(maps: Array, progress) -> void:
 		add_child(cursor)
 		glow(cursor,Vector2.ZERO,C.LOG_HALO,C.LOG_INK)
 		line(cursor,circle(C.LOG_ROUTER),C.PAPER,C.EDGE,true)
-		var seconds := ceili(float(path.size())/C.SAMPLE_HZ)
+		var seconds := ceili(minf(float(entry.time)*C.DT,float(path.size())/C.SAMPLE_HZ))
 		label(tr("record.path") % seconds, Vector2(C.LOG_MAP.x,C.LOG_TIME_Y),C.SMALL,C.MUTED)
 		for threshold in C.RANKS:
 			if entry.score >= threshold:
@@ -68,15 +68,15 @@ func display(maps: Array, progress) -> void:
 	label(tr("record.rank"), Vector2(C.LOG_GRADE_X,C.LOG_GRADE_Y-C.LOG_BADGE),C.SMALL,C.MUTED,true)
 	label(grade, Vector2(C.LOG_GRADE_X,C.LOG_GRADE_Y-C.CELL),C.LOG_DIGITS,C.PULSE,true)
 	var best := duration(int(entry.time)) if entry.has("time") else "-"
-	label(tr("record.fast")+"  "+best, C.LOG_METRICS,C.SMALL,C.PAPER)
+	label(tr("record.fast")+"  "+best, C.LOG_METRICS,C.SMALL,C.PAPER,false,C.CLOCK_PAD-C.BEVEL)
 	label(tr("record.clean"), C.LOG_METRICS + Vector2.RIGHT*C.CLOCK_PAD,C.SMALL,C.ACCENT if entry.get("clean",false) else C.LOCK_INK)
 	label(tr("record.link"), C.LOG_METRICS + Vector2.RIGHT*(C.CLOCK_PAD+C.STATUS_GAP+C.LOG_BADGE),C.SMALL,C.SERVER_LED if entry.get("linked",false) else C.LOCK_INK)
 	box(Rect2(C.LOG_METRICS.x, C.LOG_PREVIEW_Y, C.LOG_TAPE.size.x-C.LOG_ROUTE_PAD*2, C.THIN),C.RULE)
 	var found: bool = id in progress.archives
 	var message := tr("record.%d" % id) if found else tr("record.stolen")
 	label(message, C.LOG_TEXT, C.BAR_TYPE, C.PAPER if found else C.MUTED, false, C.LOG_TAPE.size.x-C.LOG_ROUTE_PAD*2)
-	if progress.hell_ticks:
-		label(tr("record.hell") % duration(progress.hell_ticks),Vector2(C.LOG_GRADE_X,C.LOG_TIME_Y),C.SMALL,C.ENEMY,true)
+	if progress.hell_ticks and id == C.STAGES:
+		label(tr("record.hell") % duration(progress.hell_ticks),Vector2(C.LOG_GRADE_X-C.LOG_OUTER,C.LOG_TIME_Y),C.SMALL,C.ENEMY,true,C.CLOCK_PAD)
 	set_process(path.size() > 1)
 
 func restart_trace() -> void:

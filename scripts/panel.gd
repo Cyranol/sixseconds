@@ -55,6 +55,10 @@ func icon(action: String, at: Vector2, ink: Color) -> void:
 		"forecast":
 			line(mark,circle(r),ink,pen,true)
 			line(mark,[Vector2.UP*r,Vector2.ZERO,Vector2(r/2,r/2)],ink,pen)
+		"hell":
+			for j in [-1,0,1]:
+				var offset: Vector2 = Vector2.RIGHT * j * C.BEVEL
+				line(mark,[offset + Vector2(-C.BEVEL,r),offset + Vector2(C.BEVEL,-r)],ink,pen)
 		"journal":
 			line(mark, [Vector2(-r,r),Vector2(-r,0),Vector2(0,0),Vector2(0,r),Vector2(0,-r),Vector2(r,-r),Vector2(r,r)],ink,pen)
 			line(mark,[Vector2(-r,r),Vector2(r,r)],ink,pen)
@@ -158,6 +162,15 @@ func home(progress, stage_name: String) -> void:
 		row(items[i], tr("menu." + items[i]), Rect2(pt, Vector2(C.NAV_WIDTH, C.HOME_HEIGHT)), true)
 		if items[i] == "forecast":
 			label(tr("menu.daily"), pt + Vector2(C.NAV_WIDTH-C.BUTTON_INSET*2,(C.HOME_HEIGHT-C.SMALL)/2), C.SMALL, C.FRAME_INK if i == focus else C.ACCENT,true)
+	var slot := C.HELL_HOME
+	actions.append("hell")
+	areas.append(slot)
+	var live := focus == actions.size()-1
+	var ink := C.MENU_BG if live else C.HELL_ALERT
+	plate(slot,C.HELL_ALERT if live else C.HELL_BG,C.HELL_ALERT)
+	icon("hell", slot.position + Vector2(C.SUBTITLE, slot.size.y/2), ink)
+	label(tr("menu.hell"),slot.position + Vector2(C.BUTTON_INSET,(slot.size.y-C.BODY)/2),C.BODY,ink)
+	label(tr("hell.short"),slot.position + Vector2(C.STAGE_PAD,(slot.size.y-C.SMALL)/2),C.SMALL,ink,false,slot.size.x-C.STAGE_PAD-C.CENTER.x)
 	if not progress.save_error.is_empty():
 		label(tr(progress.save_error), C.HOME_STATUS, C.SMALL, C.ENEMY)
 	elif saved:
@@ -389,3 +402,55 @@ func result(stage: int, replay, stage_name: String, collected: int) -> void:
 	label(tr("score.rank"), C.RANK_CENTER - Vector2.DOWN * C.RANK_LABEL, C.BODY, C.MUTED, true)
 	label(tr(replay.rank_key()), C.RANK_CENTER - Vector2.DOWN * C.RANK_TYPE / 2, C.RANK_TYPE, C.PULSE, true)
 	buttons(C.RESULT_ROW, ["home", "again"] if stage == C.STAGES else ["next", "again", "home"])
+
+func contract(data: Dictionary, progress, page: String, game, cause: String) -> void:
+	var intro := page == "hell"
+	var won := page == "win"
+	var ink := C.ACCENT if won else C.HELL_ALERT
+	var nav := Nav.new()
+	if not nav.build(data).is_empty():
+		return
+	plate(C.HELL_PANEL, C.TILE, ink)
+	label(tr("stage.08"),C.HELL_TITLE,C.BODY,C.PAPER)
+	label(tr("hell.short"),C.HELL_TAG,C.SMALL,ink)
+	var origin := C.HELL_PREVIEW
+	var clip := box(Rect2(origin,C.SCREEN*C.HELL_SCALE),C.PANEL)
+	clip.clip_contents = true
+	var deck := Deck.new(C.SCREEN,nav.walls,C.STAGES)
+	clip.add_child(deck)
+	deck.scale = Vector2.ONE*C.HELL_SCALE
+	corners(clip.get_rect().grow(C.BEVEL),ink)
+	for g in data.pulses:
+		var rect := Nav.area(g)
+		var axis := Vector2.DOWN if rect.size.y > rect.size.x else Vector2.RIGHT
+		var half := axis*rect.size/2
+		line(self,[origin+(rect.get_center()-half)*C.HELL_SCALE,origin+(rect.get_center()+half)*C.HELL_SCALE],C.PULSE_LOCK,C.BEVEL)
+	archive_icon(origin+nav.archive*C.HELL_SCALE)
+	arrow(origin+nav.goal*C.HELL_SCALE,C.ICON_SIZE)
+	line(self,circle(C.FRAME),C.ACCENT,C.EDGE,true).position = origin+nav.spawn*C.HELL_SCALE
+	var rows := [tr("hell.quest") % C.HELL_SECONDS, tr("hell.law"), tr("hell.gate"), tr("hell.rule"), tr("hell.assist")]
+	if not intro:
+		var path := PackedVector2Array()
+		for frame in game.replay.frames:
+			var pos: Vector2 = origin+frame.player*C.HELL_SCALE
+			if path.is_empty() or path[-1] != pos:
+				path.append(pos)
+		if path.size() > 1:
+			line(self,path,C.PLAYER_TRACK,C.EDGE)
+		line(self,circle(C.ICON_SIZE),ink,C.BEVEL,true).position = path[-1]
+		rows = [tr("hell.done" if won else cause),tr("hell.timer") % [game.replay.ticks*C.DT,C.HELL_SECONDS]]
+		if won and game.personal_best:
+			rows.append(tr("record.new"))
+		if not won:
+			rows.append(tr("hell.watch") if cause == "hell.fail_red" else tr("hell.quest") % C.HELL_SECONDS)
+			rows.append(tr("hell.law"))
+	for i in rows.size():
+		var pos := C.HELL_DESC+Vector2.DOWN*i*C.HELL_LINE
+		label(rows[i],pos,C.BODY if i == 0 else C.BAR_TYPE,ink if i == 0 else C.PAPER,false,C.HELL_PANEL.position.x-pos.x-C.CELL)
+	var note := tr("hell.open")
+	if progress.hell_ticks > 0:
+		var t: int = progress.hell_ticks
+		note = tr("record.hell") % (tr("score.duration") % [t/C.HZ/C.SECONDS_PER_MINUTE,t/C.HZ%C.SECONDS_PER_MINUTE,t*C.TENTHS/C.HZ%C.TENTHS])
+	label(note,C.HELL_DETAILS,C.BAR_TYPE,C.PULSE)
+	buttons(C.HELL_ACTIONS,["strike" if intro else "repeat","home"])
+	label(tr("hell.try"),C.HELL_PROMPT,C.SMALL,C.MUTED)

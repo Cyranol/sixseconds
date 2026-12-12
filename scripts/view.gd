@@ -297,7 +297,7 @@ func dog_badge(at: Vector2) -> void:
 	dog.scale = Vector2.ONE * C.FIGURE_BADGE
 	dog.position = at
 
-func signs(size: Vector2, data: Dictionary, stage: int) -> void:
+func signs(size: Vector2, data: Dictionary, stage: int, hell := false) -> void:
 	Exterior.install(self, stage)
 	var room: Dictionary = C.ROOMS[stage]
 	var accent: Color = room.accent
@@ -334,7 +334,7 @@ func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 		info = tr("hud.blackout") % [data.blackout_checkpoint, data.blackout_seconds]
 	elif not data.glare.is_empty():
 		info = tr("hud.glare")
-	elif data.tablet_once:
+	elif data.tablet_once and not hell:
 		info = tr("hud.once")
 	elif stage == C.FIRST_STAGE + 1:
 		info = tr("hud.lesson")

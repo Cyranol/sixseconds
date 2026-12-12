@@ -139,7 +139,9 @@ func _play_step() -> void:
 		_note(DRUMS, DRUMS + 1, 0, C.BRUSH_PATTERN[beat], C.BRUSH_LOW if beat % 2 else 1.0)
 
 func _state(page: String, game) -> String:
-	if page == "result":
+	if page == "fail":
+		return "caught"
+	if page in ["result", "win"]:
 		return "result"
 	if not game:
 		return "title"

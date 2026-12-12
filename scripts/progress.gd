@@ -18,6 +18,10 @@ var snapshot_alert := AlertHistory.NORMAL
 
 func _init(trial := false) -> void:
 	practice = trial
+	if not practice and FileAccess.file_exists(C.HELL_SAVE):
+		var best = JSON.parse_string(FileAccess.get_file_as_string(C.HELL_SAVE))
+		if best is Dictionary and valid_index(best.get("ticks"), 1, C.HELL_SECONDS*C.HZ):
+			hell_ticks = int(best.ticks)
 	if practice or not FileAccess.file_exists(C.SAVE):
 		return
 	var parser := JSON.new()
@@ -40,8 +44,6 @@ func _init(trial := false) -> void:
 					levels.append(int(number))
 	if data.get("records") is Dictionary:
 		records = data.records
-	if data.get("hell_ticks") is float:
-		hell_ticks = maxi(0, int(data.hell_ticks))
 	slots = data.get("slots", {})
 	if not data.has("slots"):
 		slots[key(stage, checkpoint)] = data
@@ -109,7 +111,7 @@ func save() -> void:
 		return
 	file.store_string(JSON.stringify({"stage": stage, "checkpoint": checkpoint, "cleared": cleared,
 		"unlocked": unlocked, "slots": slots, "archives": archives,
-		"records": records, "hell_ticks": hell_ticks}))
+		"records": records}))
 	file.flush()
 	var status := file.get_error()
 	file.close()
@@ -177,3 +179,14 @@ func record_run(replay, linked: bool) -> bool:
 		best.route = points
 	records[key_name] = best
 	return faster
+
+func record_hell(ticks: int) -> bool:
+	if practice or (hell_ticks > 0 and ticks >= hell_ticks):
+		return false
+	var file := FileAccess.open(C.HELL_SAVE, FileAccess.WRITE)
+	if file == null:
+		save_error = "menu.save_error"
+		return false
+	file.store_string(JSON.stringify({"ticks":ticks}))
+	hell_ticks = ticks
+	return true
