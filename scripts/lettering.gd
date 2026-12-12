@@ -2,10 +2,10 @@ extends RefCounted
 
 const C := preload("res://scripts/config.gd")
 
-# 每对十六进制字符表示一个笔画坐标，空格分笔。桌面和网页均只用 Line2D。
+# 每对十六进制字符表示一个笔画坐标，空格分笔。
 const STROKES := {
 	"延": "11512656593c1e 195d9eee d172 b2bb 767b 7beb b6e6",
-	"迟": "1234 16554c 1e4c8eee 6b7872d2d676 96eb",
+	"迟": "1233 15554b 1e4b8eee 6b7771d1d575 96eb",
 	"·": "8889",
 	"独": "1234474b3e1d 5216 481b a1ad 74d4da7a74 6edc cbee",
 	"行": "4114 461a 383e 72d2 66e6 b6bd9e",
@@ -231,6 +231,15 @@ const STROKES := {
 	"R": "1e127294967818 589e"
 }
 
+class Row extends Node2D:
+	var paths: Array[PackedVector2Array] = []
+	var ink: Color
+	var thickness: float
+
+	func _draw() -> void:
+		for path in paths:
+			draw_polyline(path, ink, thickness, true)
+
 static func advance(ch: String) -> float:
 	return C.GLYPH_GRID + C.GLYPH_GAP if ch.unicode_at(0) > C.ASCII_MAX else C.LATIN_ADVANCE
 
@@ -243,7 +252,9 @@ static func width(text: String, height: float) -> float:
 static func write(board, text: String, origin: Vector2, height: float, ink: Color, centered := false, limit := INF, weight := C.PEN) -> Node2D:
 	var unit := height / C.GLYPH_GRID
 	var pen := Vector2.ZERO
-	var row := Node2D.new()
+	var row := Row.new()
+	row.ink = ink
+	row.thickness = weight * unit
 	board.add_child(row)
 	for ch in text:
 		if ch != " ":
@@ -252,9 +263,7 @@ static func write(board, text: String, origin: Vector2, height: float, ink: Colo
 				for i in range(0, stroke.length(), 2):
 					var xy := Vector2(stroke[i].hex_to_int(), stroke[i + 1].hex_to_int())
 					points.append(pen + xy * unit)
-				var line: Line2D = board.line(row, points, ink, weight * unit)
-				line.begin_cap_mode = Line2D.LINE_CAP_BOX if weight == C.TITLE_PEN else Line2D.LINE_CAP_ROUND
-				line.end_cap_mode = line.begin_cap_mode
+				row.paths.append(points)
 		pen.x += advance(ch) * unit
 	if pen.x > limit:
 		row.scale.x = limit / pen.x

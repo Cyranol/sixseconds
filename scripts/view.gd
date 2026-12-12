@@ -387,8 +387,8 @@ func keycaps(row: Node2D, caption: String, keys: Array) -> void:
 		cap.position = Vector2(x-C.BEVEL,-C.EDGE)
 		cap.size = Vector2(Text.width(key,C.BAR_TYPE)+C.FRAME,C.LEGEND_HEIGHT)
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cap.show_behind_parent = true
 		row.add_child(cap)
-		row.move_child(cap,0)
 		start = index + key.length()
 
 func hints(size: Vector2, delay_ms: int, settings, device: int) -> void:

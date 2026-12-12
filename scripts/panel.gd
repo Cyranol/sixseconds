@@ -12,6 +12,8 @@ func frame(page: String, selected: int, device: int, listening: bool) -> void:
 	focus = selected
 	if page == "pause":
 		box(Rect2(Vector2.ZERO, C.SCREEN), C.OVERLAY)
+		box(Rect2(0,0,C.SCREEN.x,C.HEAD_POS.y-C.SMALL),C.SKY_SHADE)
+		box(Rect2(0,C.FOOT_Y-C.SMALL,C.SCREEN.x,C.SCREEN.y-C.FOOT_Y+C.SMALL),C.SKY_SHADE)
 		plate(C.PAUSE_BOX, C.TILE, C.RULE)
 		corners(C.PAUSE_BOX.grow(C.BEVEL), C.PULSE)
 	else:
@@ -132,19 +134,31 @@ func stages(maps: Array) -> void:
 	var step := minf(C.LIST_STEP, (C.FOOT_Y - C.SMALL - C.NAV_HEIGHT - C.LIST_POS.y) / maps.size())
 	for i in maps.size():
 		var pt := C.LIST_POS + Vector2.DOWN * step * i
-		row("level", tr("menu.level") % [i + C.FIRST_STAGE, tr(maps[i].name)], Rect2(pt, Vector2(C.LIST_WIDTH, minf(step - C.BEVEL, C.LIST_HEIGHT))))
+		var cell := Rect2(pt, Vector2(C.LIST_WIDTH, minf(step - C.BEVEL, C.LIST_HEIGHT)))
+		row("level", tr("menu.level") % [i + C.FIRST_STAGE, tr(maps[i].name)], cell)
+		var notch := Vector2(cell.end.x-C.CELL, cell.get_center().y)
+		if focus == i:
+			line(self,[notch-Vector2.ONE*C.BEVEL,notch,notch+Vector2(-1,1)*C.BEVEL],C.ACCENT,C.EDGE)
+		else:
+			box(Rect2(notch-Vector2.RIGHT*C.FRAME,Vector2(C.FRAME,C.THIN)),C.RULE)
 	buttons(C.LIST_POS + Vector2.DOWN * step * maps.size(), ["back"])
 	var data: Dictionary = maps[mini(focus, maps.size() - 1)]
-	box(C.PREVIEW, C.ROW_BG)
+	plate(C.PREVIEW,C.TILE,C.RULE)
 	var base := C.PREVIEW.position + C.PREVIEW_PAD
 	label(tr(data.name), C.PREVIEW.position + Vector2.ONE * C.CELL, C.BODY, C.ACCENT)
-	box(Rect2(base, C.SCREEN * C.PREVIEW_SCALE), C.MENU_BG)
+	var map := Rect2(base, C.SCREEN * C.PREVIEW_SCALE)
+	box(map,C.PANEL)
+	glow(self,map.get_center(),map.size.y/2,C.FLOOR_GLOW)
+	corners(map.grow(C.BEVEL),C.ACCENT)
 	for w in data.walls:
 		var rect := Nav.area(w)
-		box(Rect2(base + rect.position * C.PREVIEW_SCALE, rect.size * C.PREVIEW_SCALE), C.PLAN_WALL)
+		wall(Rect2(base + rect.position * C.PREVIEW_SCALE,rect.size * C.PREVIEW_SCALE),true)
 	for p in [data.spawn, data.goal]:
 		var at := base + Nav.center(Vector2i(p.x, p.y)) * C.PREVIEW_SCALE
-		line(self, circle(C.BEVEL), C.ACCENT if p == data.spawn else C.PULSE, C.BEVEL, true).position = at
+		var ink := C.ACCENT if p == data.spawn else C.PULSE
+		glow(self,at,C.CELL,Color(ink,C.WASH_ALPHA))
+		line(self,circle(C.FRAME),ink,C.THIN,true).position = at
+		line(self,circle(C.BEVEL/2),ink,C.BEVEL,true).position = at
 	label(tr("menu.info") % (data.delay_ms / C.MS_PER_SECOND), C.PREVIEW_STATS, C.BODY, C.PULSE)
 	label(tr("menu.count") % data.guards.size(), C.PREVIEW_STATS + Vector2.RIGHT * C.BIND_GAP, C.BODY)
 
@@ -154,6 +168,11 @@ func options(settings) -> void:
 		row(action, tr("menu." + action), Rect2(pt, Vector2(C.SETTINGS_WIDTH, C.SETTINGS_HEIGHT)))
 		var y := pt.y + C.SETTINGS_HEIGHT / 2
 		if action == "assist":
+			var track := Rect2(C.TRACK_X+C.TRACK_WIDTH-C.SWITCH_SIZE.x,y-C.SWITCH_SIZE.y/2,C.SWITCH_SIZE.x,C.SWITCH_SIZE.y)
+			box(track,C.RULE if settings.assist else C.FRAME_INK)
+			var left := track.position + Vector2.ONE*C.EDGE
+			var right := track.end - C.SWITCH_KNOB - Vector2.ONE*C.EDGE
+			box(Rect2(right if settings.assist else left,C.SWITCH_KNOB),C.ACCENT if settings.assist else C.MUTED)
 			label(tr("menu.on") if settings.assist else tr("menu.off"), Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.ACCENT if settings.assist else C.MUTED, true)
 		elif action == "vision_mode":
 			var mode := tr("menu.flashlight") if settings.effective_vision() == C.FLASHLIGHT else tr("menu.occlusion")
@@ -165,8 +184,15 @@ func options(settings) -> void:
 			var bar := Vector2(C.TRACK_X, y - C.TRACK_HEIGHT / 2)
 			box(Rect2(bar, Vector2(C.TRACK_WIDTH, C.TRACK_HEIGHT)), C.RULE)
 			box(Rect2(bar, Vector2(span, C.TRACK_HEIGHT)), C.ACCENT)
+			for i in range(1,C.METER_SECTIONS):
+				var p := bar + Vector2.RIGHT*i*C.TRACK_WIDTH/C.METER_SECTIONS
+				box(Rect2(p,Vector2(C.STRIP_GAP,C.TRACK_HEIGHT)),C.MENU_BG)
 			box(Rect2(C.TRACK_X + span - C.BEVEL, y - C.RADIUS, C.FRAME, C.RADIUS * 2), C.PAPER)
 			label(tr("menu.value") % value, Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.PAPER, true)
+		else:
+			var tip := Vector2(C.VALUE_X,y)
+			var d := C.ARROW_SIZE if action == "bind" else -C.ARROW_SIZE
+			line(self, [tip-Vector2(d,C.ARROW_SIZE),tip,tip+Vector2(-d,C.ARROW_SIZE)],C.SOFT_INK,C.EDGE)
 	label(tr("menu.help"), C.HELP_POS, C.SMALL, C.MUTED)
 
 func bindings(settings, slot: int, listening: bool) -> void:
@@ -180,8 +206,8 @@ func bindings(settings, slot: int, listening: bool) -> void:
 		for side in [C.KEYBOARD, C.PAD]:
 			var x: float = C.BIND_FIRST + C.BIND_GAP * side
 			var selected: bool = active and side == slot
-			if selected:
-				box(Rect2(x - C.BIND_WIDTH / 2, pt.y, C.BIND_WIDTH, C.BIND_HEIGHT), C.PULSE if listening else C.ACCENT)
+			var key := Rect2(x - C.BIND_WIDTH / 2, pt.y, C.BIND_WIDTH, C.BIND_HEIGHT).grow(-C.BEVEL)
+			box(key, (C.PULSE if listening else C.ACCENT) if selected else C.KEYCAP)
 			var caption: String = tr("menu.listen") if selected and listening else settings.label(action, side)
 			label(caption, Vector2(x, pt.y + (C.BIND_HEIGHT - C.BAR_TYPE) / 2), C.BAR_TYPE, C.MENU_BG if selected else C.PAPER, true, C.BIND_WIDTH - C.CELL)
 	for command in ["reset", "back"]:
@@ -190,9 +216,11 @@ func bindings(settings, slot: int, listening: bool) -> void:
 	label(tr("menu.swap"), Vector2(C.BIND_POS.x, C.BIND_FOOT), C.SMALL, C.MUTED)
 
 func result(stage: int, replay, stage_name: String) -> void:
-	label(tr("menu.complete") if stage == C.STAGES else tr("menu.cleared"), C.HEAD_POS, C.TITLE_SIZE)
+	Text.write(self,tr("menu.complete") if stage == C.STAGES else tr("menu.cleared"),C.HEAD_POS,C.TITLE_SIZE,C.PAPER,false,INF,C.HEAD_PEN)
 	label(tr("menu.level") % [stage, stage_name], Vector2(C.RANK_CENTER.x, C.HEAD_POS.y), C.BODY, C.ACCENT, true)
 	label(tr("score.accuracy"), C.RESULT_TITLE, C.BODY, C.MUTED)
+	for pos in [C.RESULT_DETAIL,C.RESULT_TIME]:
+		box(Rect2(pos-Vector2.DOWN*C.BODY,Vector2(C.LIST_WIDTH,C.THIN)),C.RULE)
 	var value := tr("score.percent") % replay.accuracy() if replay.total else tr("score.empty")
 	label(value, C.RESULT_TITLE + Vector2.RIGHT * C.CLOCK_PAD, C.TITLE_SIZE, C.ACCENT)
 	label(tr("score.ratio") % [replay.correct, replay.total], C.RESULT_DETAIL, C.BODY)
