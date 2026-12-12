@@ -3,6 +3,7 @@ extends "res://scripts/view.gd"
 signal closed
 
 const Run := preload("res://scripts/forecast_run.gd")
+const Postcard := preload("res://scripts/postcard.gd")
 const Field := preload("res://scripts/view.gd")
 const Skyline := preload("res://scripts/skyline.gd")
 const Bank := preload("res://scripts/sound_bank.gd")
@@ -176,7 +177,12 @@ func transition(phase: int) -> void:
 	button(home, tr("forecast.back"), C.TILE, C.PAPER)
 	if mode != REVEAL:
 		button(C.FORECAST_AGAIN, tr("forecast.replay"), C.TILE, C.ACCENT)
-		Text.write(rail, tr("forecast.controls") if mode == AIM else tr("forecast.enter"), C.FORECAST_HINT, C.SMALL, C.MUTED, true)
+		if result and finished:
+			var card := Postcard.new()
+			rail.add_child(card)
+			card.daily(run)
+		else:
+			Text.write(rail, tr("forecast.controls") if mode == AIM else tr("forecast.enter"), C.FORECAST_HINT, C.SMALL, C.MUTED, true)
 	if mode == WATCH or mode == REVEAL:
 		button(action, tr("forecast.playing"), C.ROW_BG, C.MUTED)
 	else:

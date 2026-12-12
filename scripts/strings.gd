@@ -1,6 +1,18 @@
 extends RefCounted
 
 const ZH := {
+	"card.save": "保存战报    PNG",
+	"card.download": "下载战报    PNG",
+	"card.saved": "战报已保存",
+	"card.sent": "已开始下载",
+	"card.failed": "保存失败",
+	"card.total": "/ %d",
+	"card.round": "%02d",
+	"card.day": "HELL    /    %s",
+	"card.clear": "地狱通关",
+	"card.sync": "双点已同步",
+	"card.missed": "双点未同步",
+	"card.limit": "HELL  /  %ds",
 	"menu.hell": "地狱挑战",
 	"menu.fail": "挑战失败",
 	"menu.strike": "开始挑战",

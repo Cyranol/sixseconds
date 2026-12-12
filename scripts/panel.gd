@@ -1,6 +1,7 @@
 extends "res://scripts/view.gd"
 
 const Skyline := preload("res://scripts/skyline.gd")
+const Postcard := preload("res://scripts/postcard.gd")
 var actions: Array[String] = []
 var areas: Array[Rect2] = []
 var load_spots: Dictionary[int, Vector2] = {}
@@ -448,6 +449,10 @@ func contract(data: Dictionary, progress, page: String, game, cause: String) -> 
 		var pos := C.HELL_DESC+Vector2.DOWN*i*C.HELL_LINE
 		label(rows[i],pos,C.BODY if i == 0 else C.BAR_TYPE,ink if i == 0 else C.PAPER,false,C.HELL_PANEL.position.x-pos.x-C.CELL)
 	var note := tr("hell.open")
+	if won:
+		var card := Postcard.new()
+		add_child(card)
+		card.hell(game.replay.ticks, game.synced, progress.hell_ticks)
 	if progress.hell_ticks > 0:
 		var t: int = progress.hell_ticks
 		note = tr("record.hell") % (tr("score.duration") % [t/C.HZ/C.SECONDS_PER_MINUTE,t/C.HZ%C.SECONDS_PER_MINUTE,t*C.TENTHS/C.HZ%C.TENTHS])
