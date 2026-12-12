@@ -40,6 +40,7 @@ func center_board() -> void:
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	get_viewport().size_changed.connect(center_board)
+	get_window().focus_exited.connect(pause_play)
 	center_board()
 	Engine.physics_ticks_per_second = C.HZ
 	Strings.install()
@@ -112,6 +113,11 @@ func open(target: String, selected := 0) -> void:
 	get_tree().paused = game != null
 	overlay.show()
 	render()
+
+func pause_play() -> void:
+	if game and not panel and not game.verdict and game.captor == C.NO_GUARD:
+		game.set_tablet(false)
+		open("pause")
 
 func resume() -> void:
 	page = ""
@@ -392,8 +398,7 @@ func _input(event: InputEvent) -> void:
 	if game.captor != C.NO_GUARD:
 		return
 	if event.is_action_pressed("pause") or clicked(event, C.PAUSE_HIT):
-		game.set_tablet(false)
-		open("pause")
+		pause_play()
 	elif event.is_action_pressed("tablet"):
 		game.set_tablet(true)
 	elif event.is_action_released("tablet"):

@@ -30,7 +30,7 @@ const SOUND := {CROUCH: 1.5 * CELL, WALK: 4 * CELL, RUN: 9 * CELL}
 const STEP_TICKS := roundi(0.45 * HZ)
 const DECOY_TICKS := 6 * HZ
 const DECOY_STEPS := 3
-const DECOY_HUD := Rect2(1028, 32, 234, 32)
+const DECOY_HUD := Rect2(1028, 32, 234, 28)
 const DECOY_RING := CELL * 0.72
 const ECHO_TICKS := 6 * HZ
 const ECHO_DISTANCE := CELL
@@ -52,8 +52,6 @@ const NOISE_SECONDS := 0.45
 const NOISE_DASHES := 48
 const LIGHT_ANGLE := deg_to_rad(60.0)
 const LIGHT_RANGE := 8 * CELL
-const CROUCH_ANGLE := deg_to_rad(42.0)
-const CROUCH_RANGE := 5 * CELL
 const CROUCH_LIGHT_ALPHA := 0.75
 const LIGHT_TRANSITION := 0.18
 const CROUCH_SCALE := 0.72
@@ -480,6 +478,7 @@ const CURSOR_SIZE := 26.0
 const ASSIST_BADGE := Vector2(138, 38)
 const KEYBOARD := 0
 const PAD := 1
+const WEB_CROUCH_KEYS := [KEY_C, KEY_Z, KEY_X]
 const BINDINGS := {
 	"up": [KEY_W, JOY_BUTTON_DPAD_UP],
 	"down": [KEY_S, JOY_BUTTON_DPAD_DOWN],

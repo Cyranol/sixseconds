@@ -557,15 +557,13 @@ func run_trail(before: Vector2, here: Vector2) -> void:
 			trail[i].show()
 
 func show_player(pose: Transform2D, held: bool, progress: float) -> void:
-	# 只插值绘制参数，玩家视野判定和碰撞体仍使用原始尺寸。
+	# 蹲行仅降低亮度，照亮的范围与 can_player_see 一致。
 	if light_remaining > 0:
 		crouch_mix = lerpf(crouch_mix, float(dashed_rim.visible), minf(1.0, C.DT / light_remaining))
 		light_remaining -= C.DT
-	var angle := lerpf(C.LIGHT_ANGLE, C.CROUCH_ANGLE, crouch_mix)
-	var reach := lerpf(C.LIGHT_RANGE, C.CROUCH_RANGE, crouch_mix)
 	light.self_modulate.a = lerpf(1.0, C.CROUCH_LIGHT_ALPHA, crouch_mix)
 	player_dot.pose(pose, runner.position.distance_to(pose.origin), dashed_rim.visible)
-	cone(runner, light, pose, angle, reach)
+	cone(runner, light, pose, C.LIGHT_ANGLE, C.LIGHT_RANGE)
 	noise_ring.position = pose.origin
 	arrest.visible = held
 	if held:

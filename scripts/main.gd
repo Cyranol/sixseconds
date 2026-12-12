@@ -561,9 +561,9 @@ func _physics_process(_delta: float) -> void:
 		var guard := guards[i]
 		var before := guard.pose()
 		var previous := guard.state.mode
-		if scan:
-			world.clear_sight[guard] = world.ray(before.origin, here) == here
-		var clear := world.clear_sight[guard]
+		# 单条感知射线每个物理步都判定，只有整片视锥的绘制使用 10 Hz。
+		var clear := world.ray(before.origin, here) == here
+		world.clear_sight[guard] = clear
 		if ping:
 			guard.lure(decoy.point)
 		if echo_step:

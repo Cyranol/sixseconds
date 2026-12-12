@@ -37,6 +37,11 @@ func run() -> void:
 	choose("strike")
 	var game := shell.game
 	game.set_physics_process(false)
+	game.set_tablet(true)
+	root.focus_exited.emit()
+	check(shell.page == "pause" and paused and not game.layer.visible, "lost focus pauses safely")
+	choose("resume")
+	check(not paused and game == shell.game, "resume after focus loss")
 	game.player.position = game.nav.goal
 	game.check_progress()
 	check(shell.page == "" and game.hell and not game.carrying, "archive required")

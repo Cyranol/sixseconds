@@ -9,9 +9,11 @@ var vision_mode := C.VISION_MODE
 var bindings := C.BINDINGS.duplicate(true)
 
 func _init() -> void:
+	var web_keys := false
 	if FileAccess.file_exists(C.SETTINGS):
 		var data = JSON.parse_string(FileAccess.get_file_as_string(C.SETTINGS))
 		if data is Dictionary:
+			web_keys = data.get("web_keys", false) == true
 			volume = clampi(int(data.get("volume", volume)), 0, C.PERCENT)
 			music = clampi(int(data.get("music", music)), 0, C.PERCENT)
 			opacity = clampi(int(data.get("opacity", opacity)), C.MIN_OPACITY, C.PERCENT)
@@ -37,8 +39,22 @@ func _init() -> void:
 								bindings[action][device] = pair[device]
 								break
 					taken.append(bindings[action][device])
+	if OS.has_feature("web") and not web_keys:
+		use_web_crouch()
 	apply_audio()
 	install()
+
+func use_web_crouch() -> void:
+	# Ctrl + W 会关闭浏览器标签页。旧版默认蹲行键迁移时避开玩家已有绑定。
+	if bindings.crouch[C.KEYBOARD] != KEY_CTRL:
+		return
+	var used := []
+	for pair in bindings.values():
+		used.append(pair[C.KEYBOARD])
+	for key in C.WEB_CROUCH_KEYS:
+		if key not in used:
+			bindings.crouch[C.KEYBOARD] = key
+			return
 
 func vision_locked() -> bool:
 	return assist or C.VISION_MODE == C.OCCLUSION_ONLY
@@ -54,7 +70,7 @@ func save() -> void:
 	var file := FileAccess.open(C.SETTINGS, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify({"volume": volume, "music": music, "opacity": opacity, "assist": assist,
-			"vision_mode": vision_mode, "bindings": bindings}))
+			"vision_mode": vision_mode, "bindings": bindings, "web_keys": OS.has_feature("web")}))
 	else:
 		push_error(tr("error.save") % FileAccess.get_open_error())
 
@@ -101,6 +117,8 @@ func bind(action: String, device: int, code: int) -> void:
 
 func reset_keys() -> void:
 	bindings = C.BINDINGS.duplicate(true)
+	if OS.has_feature("web"):
+		use_web_crouch()
 	install()
 	save()
 
