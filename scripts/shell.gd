@@ -4,6 +4,8 @@ const C := preload("res://scripts/config.gd")
 const Strings := preload("res://scripts/strings.gd")
 const Settings := preload("res://scripts/settings.gd")
 const Progress := preload("res://scripts/progress.gd")
+const Forecast := preload("res://scripts/forecast.gd")
+var forecast: Forecast
 const Journal := preload("res://scripts/journal.gd")
 const PanelView := preload("res://scripts/panel.gd")
 const Game := preload("res://scripts/main.gd")
@@ -162,6 +164,14 @@ func choose() -> void:
 		"practice":
 			if OS.is_debug_build():
 				open("practice", progress.stage - C.FIRST_STAGE)
+		"forecast":
+			page = action
+			panel.hide()
+			panel.queue_free()
+			panel = null
+			forecast = Forecast.new()
+			overlay.add_child(forecast)
+			forecast.closed.connect(close_forecast)
 		"journal": open(action, progress.stage - C.FIRST_STAGE)
 		"tape": (panel as Journal).restart_trace()
 		"home", "settings", "bind": open(action)
@@ -319,7 +329,18 @@ func menu_input(event: InputEvent) -> void:
 	elif dir.x:
 		adjust(dir.x)
 
+func close_forecast() -> void:
+	forecast.hide()
+	forecast.queue_free()
+	forecast = null
+	open("home")
+	focus = panel.actions.find("forecast")
+	render()
+
 func _input(event: InputEvent) -> void:
+	if forecast:
+		forecast.control(event)
+		return
 	var source := device
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > C.DEADZONE):
 		source = C.PAD

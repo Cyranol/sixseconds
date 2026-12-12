@@ -748,3 +748,45 @@ const PULSE_CLEAR := Color("76ffd8")
 const PULSE_LOCK := Color("ff4157")
 const PULSE_DARK := Color("0d1424")
 const PULSE_END := 9.0
+
+# 盲猜六秒。各轮候选为关号、巡逻单位序号。按实机物理帧推演。
+const FORECAST_SAVE := "user://forecast.json"
+const FORECAST_ROUTES := [
+	[[4,0], [4,1], [5,0], [5,1], [6,0], [7,0], [7,1]],
+	[[3,0], [5,0], [5,1], [8,0], [8,1]],
+	[[2,0], [6,2]]
+]
+const FORECAST_WATCH := 3 * HZ
+const FORECAST_GAP := 6 * HZ
+const FORECAST_RATE := 3.0
+const FORECAST_FIRST_TURN := Vector2(1.75, 2.5)
+const FORECAST_FINAL_TURN := Vector2(0.35, 1.7)
+const FORECAST_HIT := 0.5
+const FORECAST_MISS := 6.0
+const FORECAST_MAP := Rect2(64,206,768,576)
+const FORECAST_PANEL := Rect2(868,196,348,596)
+const FORECAST_DATE := Vector2(120,51)
+const FORECAST_BEST := Vector2(1050,49)
+const FORECAST_TITLE := Vector2(64,98)
+const FORECAST_TAG := Vector2(349,118)
+const FORECAST_ROW := Rect2(701,98,161,54)
+const FORECAST_ROW_STEP := 177.0
+const FORECAST_STATE := Vector2(1042,240)
+const FORECAST_DIAL := Vector2(1042,435)
+const FORECAST_RADIUS := 115.0
+const FORECAST_DIGITS := 56.0
+const FORECAST_SUB := Vector2(1042,474)
+const FORECAST_LINE := Vector2(902,596)
+const FORECAST_TEXT := Vector2(1042,640)
+const FORECAST_GAP_Y := 48.0
+const FORECAST_HOME := Rect2(60,828,248,68)
+const FORECAST_AGAIN := Rect2(326,828,224,68)
+const FORECAST_ACTION := Rect2(868,828,348,68)
+const FORECAST_HINT := Vector2(711,851)
+const FORECAST_PIN := 23.0
+const FORECAST_STOP := Vector2(118,48)
+const FORECAST_FOCUS := 1.8
+const FORECAST_MARK := Color("68fff2")
+const FORECAST_ARM := 54.0
+const FORECAST_STICK := 10.0 * CELL
+const FORECAST_SOUND_DB := -7.0

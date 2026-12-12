@@ -52,6 +52,9 @@ func icon(action: String, at: Vector2, ink: Color) -> void:
 	var r := C.ICON_SIZE
 	var pen := C.BUTTON_ICON_WIDTH
 	match action:
+		"forecast":
+			line(mark,circle(r),ink,pen,true)
+			line(mark,[Vector2.UP*r,Vector2.ZERO,Vector2(r/2,r/2)],ink,pen)
 		"journal":
 			line(mark, [Vector2(-r,r),Vector2(-r,0),Vector2(0,0),Vector2(0,r),Vector2(0,-r),Vector2(r,-r),Vector2(r,r)],ink,pen)
 			line(mark,[Vector2(-r,r),Vector2(r,r)],ink,pen)
@@ -147,12 +150,14 @@ func home(progress, stage_name: String) -> void:
 	box(Rect2(rule_x,C.SOLO_POS.y+C.SUBTITLE/2,C.NAV_WIDTH+C.MARGIN-rule_x,C.THIN),C.RULE)
 	label(tr("title.hint"), C.HOME_HINT, C.HINT_TYPE, C.SOFT_INK)
 	var saved: bool = progress.has_slot(progress.stage, progress.checkpoint)
-	var items := ["continue" if saved else "start", "saves", "stages", "journal", "settings"]
+	var items := ["continue" if saved else "start", "forecast", "saves", "stages", "journal", "settings"]
 	if not OS.has_feature("web"):
 		items.append("exit")
 	for i in items.size():
 		var pt := C.HOME_ROW + Vector2.DOWN * C.HOME_STEP * i
 		row(items[i], tr("menu." + items[i]), Rect2(pt, Vector2(C.NAV_WIDTH, C.HOME_HEIGHT)), true)
+		if items[i] == "forecast":
+			label(tr("menu.daily"), pt + Vector2(C.NAV_WIDTH-C.BUTTON_INSET*2,(C.HOME_HEIGHT-C.SMALL)/2), C.SMALL, C.FRAME_INK if i == focus else C.ACCENT,true)
 	if not progress.save_error.is_empty():
 		label(tr(progress.save_error), C.HOME_STATUS, C.SMALL, C.ENEMY)
 	elif saved:
