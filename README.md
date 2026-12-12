@@ -14,7 +14,7 @@
 
     & 'D:\Software\anaconda3\python.exe' -I -m http.server 8844 --bind 127.0.0.1 --directory 'D:\GameSoftware\web'
 
-修改工程后需要重新导出才能更新网页版。使用 Godot 4.4 对应 Web 模板，关闭线程扩展，在资源导出筛选中包含 `*.json`。先点击画布获取焦点。浏览器可能占用某些快捷键，可以在设置中改绑。
+工程提供 Web 导出预设。安装 Godot 4.4 对应 Web 模板后，在工程根目录执行 `godot --headless --path . --export-release Web ../web/m3/index.html` 更新网页版。先点击画布获取焦点。浏览器可能占用某些快捷键，可以在设置中改绑。
 
 ## 操作
 
