@@ -1,6 +1,12 @@
 extends RefCounted
 
 const ZH := {
+	"input.echo": "六秒回声",
+	"hud.echo_wait": "%s  回声  %d 秒后",
+	"hud.echo_move": "%s  回声  移动%d格",
+	"hud.echo_ready": "%s  回声  可用",
+	"hud.echo_play": "回声  %d 秒",
+	"hud.echo_spent": "回声  已用完",
 	"menu.journal": "独行记录",
 	"record.hint": "从起点到出口，记录全程最快用时",
 	"record.new": "刷新纪录",

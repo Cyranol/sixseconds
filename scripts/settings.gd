@@ -20,16 +20,21 @@ func _init() -> void:
 				var pair = saved.get(action)
 				if pair is Array and pair.size() == bindings[action].size():
 					bindings[action] = [int(pair[C.KEYBOARD]), int(pair[C.PAD])]
-			if not saved.has("decoy"):
-				for device in [C.KEYBOARD, C.PAD]:
-					var taken := []
-					for action in saved:
-						if bindings.has(action):
-							taken.append(bindings[action][device])
-					for action in C.BINDINGS:
-						var candidate: int = C.BINDINGS[action][device]
-						if candidate not in taken and bindings.decoy[device] in taken:
-							bindings.decoy[device] = candidate
+			# 旧存档可能已将新增动作的默认键分给其他动作。
+			for device in [C.KEYBOARD, C.PAD]:
+				var taken := []
+				for action in bindings:
+					if saved.has(action):
+						taken.append(bindings[action][device])
+				for action in bindings:
+					if saved.has(action):
+						continue
+					if bindings[action][device] in taken:
+						for pair in C.BINDINGS.values():
+							if pair[device] not in taken:
+								bindings[action][device] = pair[device]
+								break
+					taken.append(bindings[action][device])
 	apply_audio()
 	install()
 

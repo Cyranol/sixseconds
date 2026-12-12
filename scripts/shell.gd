@@ -346,6 +346,8 @@ func _input(event: InputEvent) -> void:
 		game.set_tablet(false)
 	elif event.is_action_pressed("decoy"):
 		game.drop_decoy()
+	elif event.is_action_pressed("echo"):
+		game.trigger_echo()
 	elif event.is_action_pressed("pin") or event is InputEventMouse:
 		game.mark(event)
 

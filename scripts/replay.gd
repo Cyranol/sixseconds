@@ -2,6 +2,7 @@ extends RefCounted
 
 const C := preload("res://scripts/config.gd")
 const State := preload("res://scripts/guard_state.gd")
+const Echo := preload("res://scripts/echo.gd")
 
 var ticks := 0
 class Frame:
@@ -19,6 +20,8 @@ class Frame:
 var frames: Array[Frame] = []
 var pins: Dictionary[int, Vector2] = {}
 var lure := {}
+var echo: Echo
+var echo_tick := 0
 var turns := {}
 var detections := {}
 var deadline := 0

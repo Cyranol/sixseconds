@@ -3,6 +3,7 @@ extends CanvasLayer
 const C := preload("res://scripts/config.gd")
 const View := preload("res://scripts/view.gd")
 const Figure := preload("res://scripts/figure.gd")
+const EchoView := preload("res://scripts/echo_view.gd")
 const Skyline := preload("res://scripts/skyline.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Replay := preload("res://scripts/replay.gd")
@@ -19,6 +20,7 @@ var score: String
 var cursor: ColorRect
 var info: View
 var decoy: Line2D
+var phantom: EchoView
 var player: Figure
 var memory: Line2D
 var blackout: ColorRect
@@ -40,6 +42,9 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 	build_map(history, C.MAP_ORIGIN, nav, tr("replay.history") % (delay_ms / C.MS_PER_SECOND), C.FEED)
 	build_map(live, C.MAP_RIGHT, nav, tr("replay.live"), C.CYAN)
 	draw_tracks()
+	if replay.echo:
+		phantom = EchoView.new()
+		live.add_child(phantom)
 	if not replay.lure.is_empty():
 		decoy = live.line(live, live.circle(C.DECOY_RING), C.PULSE, C.REPLAY_PEN, true)
 		decoy.position = replay.lure.point
@@ -49,6 +54,8 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 	live.add_child(player)
 	blackout = history.box(Rect2(Vector2.ZERO, C.SCREEN), Color.BLACK)
 	board.box(C.SCRUB, C.RULE)
+	if replay.echo and replay.echo_tick >= replay.frames.front().tick:
+		tick_mark(replay.echo_tick, C.ECHO_INK)
 	var last_view := false
 	for frame in replay.frames:
 		if frame.viewed and not last_view:
@@ -131,6 +138,8 @@ func refresh() -> void:
 		return
 	index = next
 	var frame := replay.frames[index]
+	if phantom:
+		phantom.display(replay.echo, frame.tick - replay.echo_tick)
 	for i in guards.size():
 		var pose := frame.live[i]
 		live.show_guard(i, pose, true, not frame.blackout and guards[i].has_sight(pose.origin), true, frame.level)

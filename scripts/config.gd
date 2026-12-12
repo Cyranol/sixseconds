@@ -32,6 +32,18 @@ const DECOY_TICKS := 6 * HZ
 const DECOY_STEPS := 3
 const DECOY_HUD := Rect2(1028, 32, 234, 32)
 const DECOY_RING := CELL * 0.72
+const ECHO_TICKS := 6 * HZ
+const ECHO_DISTANCE := CELL
+const ECHO_HUD := Rect2(DECOY_HUD.position + Vector2.DOWN * DECOY_HUD.size.y, DECOY_HUD.size)
+const ECHO_INK := Color("50d5ff")
+const ECHO_TRAIL := [0.72, 0.27, 0.13]
+const ECHO_SKIP := HZ / 10
+const ECHO_PREVIEW := 2 * HZ
+const ECHO_SOURCE_ALPHA := 0.63
+const ECHO_WAVE := CELL * 2
+const ECHO_SCAN := HZ / 4
+const ECHO_STRIPS := 3
+const ECHO_SHEAR := 0.35
 const NOISE_ALPHA := {CROUCH: 0.12, WALK: 0.28, RUN: 0.5}
 const NOISE_WIDTH := 2.0
 const NOISE_SEGMENTS := 128
@@ -118,6 +130,9 @@ const PAW_CHASE := roundi(0.18 * HZ)
 const MASTER_VOICES := 3
 # 叠加短音层。各列依次为起点秒、长度秒、起止频率、音调增益、噪声增益、衰减率。
 const VOICES := {
+	"echo": [[0, .16, 175, 60, .21, .17, 26], [.037, .1, 420, 220, .065, .13, 34],
+		[.08, .19, 785, 915, .047, .03, 16]],
+	"echo_start": [[0, .18, 440, 880, .076, .03, 14], [.062, .22, 660, 1320, .073, .02, 13]],
 	"crouch": [[0, .09, 140, 85, .035, .045, 34]],
 	"walk": [[0, .13, 154, 65, .17, .08, 25], [.038, .09, 315, 210, .04, .085, 42]],
 	"run": [[0, .15, 173, 58, .27, .22, 22], [.036, .09, 390, 210, .06, .18, 35]],
@@ -391,6 +406,7 @@ const BINDINGS := {
 	"tablet": [KEY_TAB, JOY_BUTTON_LEFT_SHOULDER],
 	"pin": [-MOUSE_BUTTON_LEFT, JOY_BUTTON_A],
 	"decoy": [KEY_Q, JOY_BUTTON_B],
+	"echo": [KEY_E, JOY_BUTTON_LEFT_STICK],
 	"retry": [KEY_R, JOY_BUTTON_Y]
 }
 const MENU_KEYS := {
@@ -576,8 +592,8 @@ const TRACK_HEIGHT := 8.0
 const VALUE_X := 1042.0
 const HELP_POS := Vector2(184, 804)
 const BIND_POS := Vector2(152, 238)
-const BIND_STEP := 48.0
-const BIND_HEIGHT := 44.0
+const BIND_STEP := 45.0
+const BIND_HEIGHT := 41.0
 const BIND_FIRST := 680.0
 const BIND_GAP := 278.0
 const BIND_WIDTH := 248.0

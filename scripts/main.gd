@@ -10,6 +10,8 @@ const AlertHistory := preload("res://scripts/alert_history.gd")
 const View := preload("res://scripts/view.gd")
 const MarkBar := preload("res://scripts/mark_bar.gd")
 const Decoy := preload("res://scripts/decoy.gd")
+const Echo := preload("res://scripts/echo.gd")
+const EchoView := preload("res://scripts/echo_view.gd")
 const Bank := preload("res://scripts/sound_bank.gd")
 const StepNoise := preload("res://scripts/noise.gd")
 const Footsteps := preload("res://scripts/footsteps.gd")
@@ -83,6 +85,13 @@ var player: CharacterBody2D
 var guards: Array[Guard] = []
 var histories: Array[Buffer] = []
 var decoy := Decoy.new()
+var echo := Echo.new()
+var phantom := EchoView.new()
+var echo_audio := Footsteps.new()
+var echo_text: Node2D
+var echo_caption := ""
+var echo_key := ""
+var echo_meter: ColorRect
 var lure_audio: Footsteps
 var beacon: Line2D
 var lure_text: Node2D
@@ -189,6 +198,9 @@ func _ready() -> void:
 	add_child(world)
 	world.build(size, nav, false, guards, progress.stage)
 	world.activate(checkpoint)
+	echo.record(player.position, false)
+	world.add_child(phantom)
+	add_child(echo_audio)
 	lure_audio = Footsteps.new()
 	add_child(lure_audio)
 	beacon = world.line(world, world.circle(C.DECOY_RING), C.PULSE, C.EDGE, true)
@@ -225,6 +237,8 @@ func _ready() -> void:
 	hud = View.new()
 	hud_layer.add_child(hud)
 	hud.signs(size, data, progress.stage)
+	hud.box(C.ECHO_HUD, C.HUD_PANEL)
+	echo_meter = hud.box(Rect2(C.ECHO_HUD.position + Vector2.DOWN * (C.ECHO_HUD.size.y - C.EDGE), Vector2(0, C.EDGE)), C.ECHO_INK)
 	if nav.archive != Vector2.ZERO:
 		archive = world.archive_icon(nav.archive)
 		hud.archive_icon(C.ARCHIVE_HUD - Vector2(C.CELL, -C.BAR_TYPE / 2))
@@ -241,6 +255,43 @@ func apply_settings() -> void:
 	world.noise_dashes.visible = settings.assist
 	hud.hints(size, data.delay_ms, settings, device)
 	update_decoy()
+	echo_key = settings.label("echo", device)
+	update_echo()
+
+func trigger_echo() -> void:
+	if get_tree().paused or (layer.visible and settings.assist) or not echo.start():
+		return
+	replay.echo = echo
+	replay.echo_tick = replay.ticks
+	play_cue("echo_start")
+	update_echo()
+
+func update_echo() -> void:
+	var remaining := C.ECHO_TICKS - (echo.tick if echo.used else echo.path.size() - 1)
+	var seconds := ceili(float(remaining) / C.HZ)
+	var caption: String
+	if echo.used:
+		caption = tr("hud.echo_play") % seconds if remaining > 0 else tr("hud.echo_spent")
+	elif remaining > 0:
+		caption = tr("hud.echo_wait") % [echo_key, seconds]
+	elif echo.ready:
+		caption = tr("hud.echo_ready") % echo_key
+	else:
+		caption = tr("hud.echo_move") % [echo_key, C.ECHO_DISTANCE / C.CELL]
+	var amount := remaining if echo.used else C.ECHO_TICKS - remaining
+	echo_meter.size.x = C.ECHO_HUD.size.x * maxf(0, amount) / C.ECHO_TICKS
+	echo_meter.color = C.ECHO_INK if (echo.active and remaining > 0) or echo.ready else C.MUTED
+	if echo.active or echo.ready:
+		phantom.display(echo, echo.tick, not echo.used)
+	else:
+		phantom.hide()
+	if caption == echo_caption:
+		return
+	echo_caption = caption
+	if echo_text:
+		echo_text.queue_free()
+	var at := C.ECHO_HUD.get_center() - Vector2.DOWN * C.SMALL / 2
+	echo_text = Text.write(hud, caption, at, C.SMALL, echo_meter.color, true, C.ECHO_HUD.size.x - C.FRAME)
 
 func play_cue(key: String) -> void:
 	var voice: AudioStreamPlayer = cues.pop_front()
@@ -446,6 +497,14 @@ func _physics_process(_delta: float) -> void:
 	alert.advance(guards)
 	var scan := replay.ticks % C.SIGHT_TICKS == 0
 	var sound := move_player()
+	var echo_step := false
+	if not echo.used or echo.active:
+		echo.record(player.position, sound > 0)
+		echo_step = echo.advance()
+		if echo_step:
+			echo_audio.position = echo.position
+			echo_audio.strike("echo")
+		update_echo()
 	var ping := decoy.advance()
 	if ping:
 		lure_audio.strike("run")
@@ -463,6 +522,8 @@ func _physics_process(_delta: float) -> void:
 		var clear := world.clear_sight[guard]
 		if ping:
 			guard.lure(decoy.point)
+		if echo_step:
+			guard.lure(echo.position, true)
 		var sees := guard.step(here, clear, sound)
 		if previous == State.RETURN and guard.state.mode != State.PATROL:
 			previous = State.PATROL
@@ -496,7 +557,7 @@ func _physics_process(_delta: float) -> void:
 		layer.hide()
 	else:
 		check_progress()
-	if held or is_physics_processing():
+	if replay.frames.back().tick != replay.ticks:
 		record_frame(held)
 	hud.show_status(alert.ticks, alert.alarm, blackout_ticks)
 	world.show_player(Transform2D(facing.angle(), here), held, 0.0)

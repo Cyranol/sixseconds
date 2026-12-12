@@ -31,6 +31,7 @@ var glare: Array[Rect2]
 var last_target: Vector2
 var scan_facing: Vector2
 var lured := false
+var following_echo := false
 
 func _init(data: Dictionary, navigation: AStarGrid2D, zones: Array[Rect2] = []) -> void:
 	grid = navigation
@@ -102,9 +103,21 @@ func valid_target() -> bool:
 	var cell := Vector2i(last_target / C.CELL)
 	return grid.is_in_boundsv(cell) and not grid.is_point_solid(cell)
 
-func lure(point: Vector2) -> void:
-	if state.mode not in [State.PATROL, State.RETURN] or not StepNoise.heard(position.distance_to(point), C.SOUND[C.RUN], dog):
+func lure(point: Vector2, moving := false) -> void:
+	if not StepNoise.heard(position.distance_to(point), C.SOUND[C.RUN], dog):
 		return
+	# 后续脚步只更新已经在追随回声的调查目标，不能拖延初次转身或抢走真目标。
+	if moving and following_echo and state.mode == State.SUSPICIOUS:
+		last_target = point
+		turn = facing.angle_to(point - position) / (C.TURN_TICKS - state.ticks)
+		return
+	if moving and following_echo and state.mode == State.LOST and not state.alarm_search:
+		last_target = point
+		state.ticks = 0
+		return
+	if state.mode not in [State.PATROL, State.RETURN]:
+		return
+	following_echo = moving
 	wait = 0
 	last_target = point
 	lured = true
@@ -114,6 +127,7 @@ func investigate(point: Vector2) -> void:
 	if state.mode in [State.CHASE, State.ARREST]:
 		return
 	lured = false
+	following_echo = false
 	wait = 0
 	last_target = point
 	state.enter(State.LOST)
@@ -141,6 +155,8 @@ func search() -> void:
 	var duration := C.SEARCH_TICKS if alarm else C.LOST_TICKS
 	facing = scan_facing.rotated(C.SWEEP_ANGLE * sin(TAU * (state.ticks + 1) / duration))
 	state.advance(false, false)
+	if state.mode == State.PATROL:
+		following_echo = false
 	if sentry and state.mode == State.PATROL:
 		_resume_post()
 	elif alarm and state.mode == State.PATROL:
@@ -154,8 +170,10 @@ func step(player: Vector2, clear: bool, sound: float) -> bool:
 	var hears := StepNoise.heard(offset.length(), sound, dog)
 	if sees or (hears and not state.alarm_search and (state.mode != State.LOST or state.ticks == 0)):
 		last_target = player
-	if lured and (sees or hears):
+	if (lured or following_echo) and (sees or hears):
+		last_target = player
 		lured = false
+		following_echo = false
 		if sees:
 			state.enter(State.CHASE)
 		else:
@@ -171,6 +189,7 @@ func step(player: Vector2, clear: bool, sound: float) -> bool:
 			sees = clear and in_cone(offset)
 			if sees:
 				lured = false
+				following_echo = false
 				last_target = player
 		State.CHASE:
 			wait = 0
