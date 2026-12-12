@@ -8,6 +8,7 @@ var glare: Array[Rect2] = []
 var spawn: Vector2
 var goal: Vector2
 var archive := Vector2.ZERO
+var links: Array[Vector2] = []
 
 static func center(cell: Vector2i) -> Vector2:
 	return Vector2(cell) * C.CELL + C.CENTER
@@ -62,6 +63,15 @@ func build(data: Dictionary) -> String:
 		archive = center(cell)
 		if not reachable(start, cell) or archive in [spawn, goal] or checkpoints.has(archive):
 			return tr("error.point") % cell
+	if data.has("link"):
+		if data.link.size() != 2:
+			return tr("error.data")
+		for p in data.link:
+			var cell := Vector2i(p[0], p[1])
+			var at := center(cell)
+			if not reachable(start, cell) or links.has(at) or checkpoints.has(at) or at in [goal,spawn,archive]:
+				return tr("error.point") % cell
+			links.append(at)
 	if data.guards.is_empty():
 		return tr("error.guards")
 	for entry in data.guards:

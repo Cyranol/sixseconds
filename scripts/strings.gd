@@ -1,6 +1,19 @@
 extends RefCounted
 
 const ZH := {
+	"hud.echo_help": "走到另一个三角，按 %s 放回声",
+	"hud.echo_match": "按 %s 放回声，站在三角上",
+	"hud.link": "双点同步   /   静音  %d 秒",
+	"hud.save_ok": "已到达存档点 %d",
+	"hud.archive_ok": "档案已到手   /   带到出口解锁记录",
+	"hud.first": "按住 %s 查看守卫，走到绿色出口",
+	"hud.first_open": "松开 %s 后，用脚步声判断守卫位置",
+	"hud.second": "画面是 3 秒前的，脚步声是实时的",
+	"hud.third": "按 %s 放诱饵，六秒后发声",
+	"hud.fourth": "按 %s 让回声重走你的前六秒",
+	"hud.last": "红线会触发全楼警报，绿色时穿过",
+	"hud.signal": "红线触发   /   全楼警报",
+	"hud.try": "双点同步可静音六秒",
 	"input.echo": "六秒回声",
 	"hud.echo_wait": "%s  回声  %d 秒后",
 	"hud.echo_move": "%s  回声  移动%d格",

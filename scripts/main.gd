@@ -3,6 +3,8 @@ extends Node2D
 signal cleared
 
 const C := preload("res://scripts/config.gd")
+const Relay := preload("res://scripts/relay.gd")
+const RelayView := preload("res://scripts/relay_view.gd")
 const Guard := preload("res://scripts/guard.gd")
 const State := preload("res://scripts/guard_state.gd")
 const Buffer := preload("res://scripts/delay_buffer.gd")
@@ -122,7 +124,14 @@ var carrying := false
 var departure: Vector2
 var full_run := false
 var personal_best := false
-var synced := false
+var relay: Relay
+var circuit := RelayView.new()
+var tip: View
+var tip_left := 0
+var tip_seen := false
+var tip_synced := false
+var synced: bool:
+	get: return relay.linked
 var captor := C.NO_GUARD
 var verdict: Verdict
 
@@ -198,6 +207,10 @@ func _ready() -> void:
 	add_child(world)
 	world.build(size, nav, false, guards, progress.stage)
 	world.activate(checkpoint)
+	relay = Relay.new(nav.links, data.get("pulses", []))
+	circuit.relay = relay
+	world.add_child(circuit)
+	world.landmarks.append_array(nav.links)
 	echo.record(player.position, false)
 	world.add_child(phantom)
 	add_child(echo_audio)
@@ -245,6 +258,13 @@ func _ready() -> void:
 		show_archive()
 	apply_settings()
 	layer.hide()
+	if not progress.practice and full_run and progress.stage not in progress.cleared:
+		match progress.stage:
+			C.Room.POWER: notify(tr("hud.first") % settings.label("tablet",device), C.ACCENT, C.NOTE_FIRST)
+			C.Room.ARCHIVE: notify(tr("hud.second"), C.PULSE, C.NOTE_FIRST)
+			C.Room.GARAGE: notify(tr("hud.third") % settings.label("decoy",device), C.PULSE, C.NOTE_FIRST)
+			C.Room.CANTEEN: notify(tr("hud.fourth") % echo_key, C.ECHO_INK, C.NOTE_FIRST)
+			C.Room.CLOCK: notify(tr("hud.last"), C.ENEMY, C.NOTE_FIRST)
 
 func apply_settings() -> void:
 	tablet.modulate.a = float(settings.opacity) / C.PERCENT
@@ -368,6 +388,7 @@ func check_progress() -> void:
 		var length := nav.distance(departure, nav.archive) + nav.distance(nav.archive, nav.goal)
 		replay.target_ticks = ceili(length / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
 		show_archive()
+		notify(tr("hud.archive_ok"), C.ARCHIVE_INK)
 		play_cue("power_on")
 	if blackout_ticks > 0:
 		blackout_ticks -= 1
@@ -377,6 +398,7 @@ func check_progress() -> void:
 		if player.position.distance_to(nav.checkpoints[i]) <= C.PAD_RADIUS:
 			checkpoint = i + 1
 			progress.reach(checkpoint, carrying)
+			notify(tr("hud.save_ok") % checkpoint, C.PAD_INK)
 			world.activate(checkpoint)
 			if checkpoint == data.blackout_checkpoint:
 				blackout_ticks = roundi(data.blackout_seconds * C.HZ)
@@ -469,7 +491,7 @@ func move_player() -> float:
 		elif player.position != get_global_mouse_position():
 			facing = player.position.direction_to(get_global_mouse_position())
 	var stepped := rhythm.step(not before.is_equal_approx(player.position))
-	if stepped:
+	if stepped and not relay.mute:
 		steps.position = player.position
 		steps.strike("crouch" if pace == C.CROUCH else ("run" if pace == C.RUN else "walk"))
 	var next := C.WALK if pace == C.RUN and before.is_equal_approx(player.position) else pace
@@ -479,7 +501,7 @@ func move_player() -> float:
 		world.set_posture(posture)
 	if posture == C.RUN:
 		world.run_trail(before, player.position)
-	if stepped:
+	if stepped and not relay.mute:
 		world.pulse_noise()
 	return C.SOUND[pace] if stepped else 0.0
 
@@ -496,6 +518,7 @@ func _physics_process(_delta: float) -> void:
 			return
 	alert.advance(guards)
 	var scan := replay.ticks % C.SIGHT_TICKS == 0
+	var previous_position := player.position
 	var sound := move_player()
 	var echo_step := false
 	if not echo.used or echo.active:
@@ -511,6 +534,12 @@ func _physics_process(_delta: float) -> void:
 	if beacon.visible:
 		update_decoy()
 	var here := player.position
+	var muted := relay.mute > 0
+	update_relay(here)
+	if muted or relay.mute:
+		sound = 0.0
+	if relay.crossed(previous_position, here):
+		trigger_breach(here)
 	var exposed := false
 	var reports: Array[Vector2] = []
 	for i in guards.size():
@@ -566,3 +595,50 @@ func _physics_process(_delta: float) -> void:
 		var sighted := blackout_ticks == 0 and guard.has_sight(guard.position)
 		var sniffing := guard.dog and boots[i].cue != null and boots[i].cue.playing
 		world.show_guard(i, guard.pose(), world.can_player_see(guard), sighted, scan, alert.level, sniffing)
+
+func notify(message: String, color: Color, duration := C.NOTE_TICKS) -> void:
+	if tip:
+		tip.hide()
+		tip.queue_free()
+	tip = View.new()
+	hud.add_child(tip)
+	var width := minf(Text.width(message,C.NOTE_FONT),C.NOTE_LIMIT)
+	var plate := Rect2(-width/2-C.CELL,-C.NOTE_SIZE/2,width+C.CELL*2,C.NOTE_SIZE)
+	tip.plate(plate, C.HUD_PANEL, color, C.BEVEL)
+	Text.write(tip,message,Vector2.UP*C.NOTE_FONT/2,C.NOTE_FONT,color,true,width)
+	tip.position = Vector2(C.SCREEN.x/2, C.NOTE_LOW if player.position.y < C.NOTE_AVOID else C.NOTE_Y)
+	tip_left = duration
+
+func update_relay(here: Vector2) -> void:
+	if tip_left:
+		tip_left -= 1
+		tip.modulate.a = minf(1.0,float(tip_left)/C.NOTE_FADE)
+		if absf(tip.position.y-here.y) < C.CELL*2:
+			tip.position.y = C.NOTE_LOW if here.y < C.SCREEN.y/2 else C.NOTE_Y
+	var was := relay.contact
+	var ghost := echo.position if echo.active else Vector2.ZERO
+	if relay.step(here, ghost):
+		play_cue("power_on")
+	circuit.refresh(here, ghost)
+	if relay.mute:
+		if relay.mute % C.HZ == 0:
+			notify(tr("hud.link") % (relay.mute / C.HZ), C.LINK_TINT, C.HZ)
+	elif relay.contact >= 0 and not echo.used:
+		if relay.contact != relay.visited and (was != relay.contact or not tip_synced):
+			notify(tr("hud.echo_match") % echo_key, C.LINK_TINT)
+			tip_synced = true
+		elif was != relay.contact:
+			notify(tr("hud.echo_help") % echo_key, C.LINK_TINT)
+	elif not tip_seen and layer.visible and progress.stage == C.FIRST_STAGE:
+		tip_seen = true
+		notify(tr("hud.first_open") % settings.label("tablet",device), C.PULSE)
+
+func trigger_breach(here: Vector2) -> void:
+	if alert.alarm:
+		return
+	if not alert.ticks:
+		alert.detected(guards, here)
+	alert.detected(guards, here)
+	replay.sightings += 1
+	play_cue("alarm")
+	notify(tr("hud.signal"), C.ENEMY)

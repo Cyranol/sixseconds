@@ -48,7 +48,7 @@ func run() -> void:
 	game = shell.game
 	game.replay.ticks = C.HZ * 2
 	game.replay.sightings = 1
-	game.synced = true
+	game.relay.linked = true
 	game.player.position = game.nav.goal
 	game.check_progress()
 	check(save.records[id].clean and save.records[id].linked and save.records[id].time == C.HZ, "independent achievements")
