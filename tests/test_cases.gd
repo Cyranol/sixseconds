@@ -161,12 +161,12 @@ func test_replay_predict() -> bool:
 	var replay := Replay.new()
 	if replay.accuracy() != 0.0:
 		return false
-	replay.predict()
-	return replay.total == 1 and replay.correct == 0 and replay.pending.size() == 1
+	replay.predict(Vector2.ZERO)
+	return replay.total == 0 and replay.deadline == C.PREDICTION_TICKS
 
 func test_replay_seen_midway() -> bool:
 	var replay := Replay.new()
-	replay.predict()
+	replay.predict(Vector2.ZERO)
 	for tick in C.PREDICTION_TICKS / 2:
 		replay.advance(Vector2.ZERO, [], false, false)
 	replay.advance(Vector2.ZERO, [], true, false)
@@ -175,20 +175,23 @@ func test_replay_seen_midway() -> bool:
 
 func test_replay_safe_finish() -> bool:
 	var replay := Replay.new()
-	replay.predict()
-	replay.advance(Vector2.ZERO, [], false, false)
+	replay.predict(Vector2.ZERO)
+	var units := [_guard()]
+	for tick in C.PREDICTION_TICKS:
+		replay.advance(Vector2.RIGHT * C.CELL, units, false, false)
 	replay.finish()
 	replay.finish()
 	return replay.total == 1 and replay.correct == 1 and replay.accuracy() == C.PERCENT
 
 func test_replay_mixed_accuracy() -> bool:
 	var replay := Replay.new()
-	replay.predict()
+	replay.predict(Vector2.ZERO)
+	var units := [_guard()]
 	for tick in C.PREDICTION_TICKS:
 		if replay.correct != 0:
 			return false
-		replay.advance(Vector2.ZERO, [], false, false)
-	replay.predict()
+		replay.advance(Vector2.RIGHT * C.CELL, units, false, false)
+	replay.predict(Vector2.ZERO)
 	replay.advance(Vector2.ZERO, [], true, false)
 	replay.finish()
 	return replay.total == 2 and replay.correct == 1 and replay.accuracy() == C.PERCENT / 2.0
@@ -236,3 +239,39 @@ func test_old_freeze_rebuilt_once() -> bool:
 	return (progress.stage == C.STAGES and progress.checkpoint == C.CHECKPOINTS
 		and progress.writes == 1 and progress.snapshot_alert == Game.AlertHistory.ALARM
 		and progress.snapshot == [_pose(2), _pose(3), _pose(4), _pose(5)])
+
+func test_idle_remote_and_exit_do_not_earn_predictions() -> bool:
+	var replay := Replay.new()
+	var units := [_guard()]
+	for point in [Vector2.ZERO, C.SCREEN]:
+		replay.predict(Vector2.ZERO)
+		for tick in C.PREDICTION_TICKS:
+			replay.advance(point, units, false, false)
+	replay.predict(Vector2.ZERO)
+	replay.advance(C.CENTER * 2, units, false, false)
+	replay.finish()
+	return replay.total == 0 and replay.correct == 0
+
+func test_rank_uses_stealth_time_and_judgment() -> bool:
+	var replay := Replay.new()
+	replay.ticks = C.HZ
+	replay.target_ticks = C.HZ
+	if replay.score() != 100 or replay.rank_key() != "rank.s":
+		return false
+	replay.sightings = 1
+	if replay.score() != 70:
+		return false
+	replay.ticks *= 2
+	replay.total = 2
+	replay.correct = 1
+	return replay.score() == 50 and replay.rank_key() == "rank.c"
+
+func test_open_spam_and_capture() -> bool:
+	var replay := Replay.new()
+	replay.predict(Vector2.ZERO)
+	replay.advance(Vector2.ZERO, [], false, false)
+	replay.predict(Vector2.ZERO)
+	if replay.deadline != C.PREDICTION_TICKS:
+		return false
+	replay.advance(Vector2.ZERO, [], false, true)
+	return replay.deadline == 0 and replay.total == 1 and replay.correct == 0

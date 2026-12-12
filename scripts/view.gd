@@ -139,7 +139,7 @@ func actor(ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
 	add_child(pivot)
 	pivot.add_child(beam)
 	var r := C.RADIUS * zoom
-	glow(pivot,Vector2.ZERO,r*C.ARREST_START,Color(ink,C.LAMP_WASH))
+	glow(pivot, Vector2.ZERO, r * C.ACTOR_GLOW, Color(ink, C.LAMP_WASH))
 	var dot := Polygon2D.new()
 	dot.polygon = circle(r)
 	dot.color = ink
@@ -284,6 +284,8 @@ func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 		info = tr("hud.glare")
 	elif data.tablet_once:
 		info = tr("hud.once")
+	elif stage == C.FIRST_STAGE + 1:
+		info = tr("hud.lesson")
 	for guard in data.guards:
 		if guard.dog:
 			info = tr("hud.dog") % C.DOG_HEARING_MULTIPLIER
@@ -403,7 +405,8 @@ func hints(size: Vector2, delay_ms: int, settings, device: int) -> void:
 	var keys := tr("input.controls") % names
 	shortcuts = Text.write(self, keys, Vector2(C.CELL, bottom), h, C.PAPER, false, size.x - C.HOTKEY_PAD)
 	keycaps(shortcuts,keys,names)
-	var time := tr("hud.clock") % [settings.label("tablet", device), delay_ms / C.MS_PER_SECOND]
+	var key: String = settings.label("tablet", device)
+	var time := tr("hud.live") % key if delay_ms == 0 else tr("hud.clock") % [key, delay_ms / C.MS_PER_SECOND]
 	clock = Text.write(self, time, Vector2(size.x - C.CLOCK_PAD, top), h, C.CYAN, false, C.CLOCK_PAD - C.CELL)
 	keycaps(clock,time,[settings.label("tablet",device)])
 	var button := tr("input.padpause") if device == C.PAD else tr("input.esc")

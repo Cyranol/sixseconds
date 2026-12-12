@@ -89,6 +89,7 @@ var device: int
 var cursor: Line2D
 var pause_tag: View
 var feed_sample := -1
+var new_read := false
 var data: Dictionary
 var blackout: ColorRect
 var blackout_ticks := 0
@@ -130,6 +131,11 @@ func _ready() -> void:
 		shape.size = area.size
 		add_body(wall, shape)
 	player.position = nav.spawn if progress.checkpoint == 0 else nav.checkpoints[progress.checkpoint - 1]
+	var route := nav.grid.get_point_path(Vector2i(player.position / C.CELL), Vector2i(nav.goal / C.CELL))
+	var length := 0.0
+	for i in range(1, route.size()):
+		length += route[i - 1].distance_to(route[i])
+	replay.target_ticks = ceili(length / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
 	player.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	player.collision_layer = 0
 	player.collision_mask = C.WALL_LAYER
@@ -238,7 +244,7 @@ func set_tablet(open: bool) -> void:
 		return
 	layer.visible = open
 	if open:
-		replay.predict()
+		new_read = not data.tablet_once or progress.snapshot.size() != histories.size()
 		if data.tablet_once:
 			progress.freeze(histories, alert_history)
 	else:
@@ -260,6 +266,9 @@ func mark(event: InputEvent) -> void:
 func update_feed() -> void:
 	if blackout_ticks > 0:
 		return
+	if new_read:
+		replay.predict(player.position)
+		new_read = false
 	var sample := replay.ticks / C.SAMPLE_TICKS
 	if feed_sample == sample or (data.tablet_once and feed_sample >= 0):
 		return
@@ -334,13 +343,14 @@ func _physics_process(_delta: float) -> void:
 		if guard.state.mode == State.ARREST and captor == C.NO_GUARD:
 			captor = i
 	# 同一帧先完成所有守卫的感知，再统一处理首次和后续发现。
+	replay.sightings += reports.size()
 	for point in reports:
 		alert.detected(guards, point)
 	for i in guards.size():
 		histories[i].record(guards[i].pose())
 	alert_history.record(alert.level)
 	var held := captor != C.NO_GUARD
-	replay.advance(here, guards, exposed, held)
+	replay.advance(here, guards, exposed or not reports.is_empty(), held)
 	if held:
 		for guard in guards:
 			if guard.state.mode == State.LOST:

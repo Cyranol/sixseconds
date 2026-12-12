@@ -32,3 +32,5 @@ func test_guard_turn_without_sight() -> bool:
 ```
 
 全部通过时退出码为 0。用例失败时打印 `[FAIL] 用例名`，继续执行剩余用例，最终退出码为 1。未发现任何用例时也会返回 1。
+
+运行 `godot --headless --path . --script res://tests/run_scene.gd` 可额外验证主菜单、八关加载、黑屏及冻结情报。场景测试使用内存进度，不写玩家存档。

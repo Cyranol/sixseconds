@@ -35,7 +35,10 @@ func frame(page: String, selected: int, device: int, listening: bool) -> void:
 	if page == "pause":
 		label(tr("menu.pause"), Vector2(C.SCREEN.x/2,C.PAUSE_ROW.y-C.NAV_STEP-C.BEVEL), C.SUBTITLE, C.PAPER,true)
 	elif page not in ["home", "result"]:
-		Text.write(self,tr("menu." + page),C.HEAD_POS,C.TITLE_SIZE,C.PAPER,false,INF,C.HEAD_PEN)
+		var heading := C.HEAD_POS
+		if page in ["settings", "bind"]:
+			heading.x = C.SETTINGS_POS.x
+		Text.write(self, tr("menu." + page), heading, C.TITLE_SIZE, C.PAPER, false, INF, C.HEAD_PEN)
 
 func icon(action: String, at: Vector2, ink: Color) -> void:
 	var mark := Node2D.new()
@@ -184,9 +187,10 @@ func options(settings) -> void:
 			var bar := Vector2(C.TRACK_X, y - C.TRACK_HEIGHT / 2)
 			box(Rect2(bar, Vector2(C.TRACK_WIDTH, C.TRACK_HEIGHT)), C.RULE)
 			box(Rect2(bar, Vector2(span, C.TRACK_HEIGHT)), C.ACCENT)
-			for i in range(1,C.METER_SECTIONS):
-				var p := bar + Vector2.RIGHT*i*C.TRACK_WIDTH/C.METER_SECTIONS
-				box(Rect2(p,Vector2(C.STRIP_GAP,C.TRACK_HEIGHT)),C.MENU_BG)
+			var steps := (C.PERCENT - low) / C.SLIDER_STEP
+			for i in range(1, steps):
+				var p := bar + Vector2.RIGHT * i * C.TRACK_WIDTH / steps
+				box(Rect2(p, Vector2(C.STRIP_GAP, C.TRACK_HEIGHT)), C.MENU_BG)
 			box(Rect2(C.TRACK_X + span - C.BEVEL, y - C.RADIUS, C.FRAME, C.RADIUS * 2), C.PAPER)
 			label(tr("menu.value") % value, Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.PAPER, true)
 		else:
@@ -228,7 +232,8 @@ func result(stage: int, replay, stage_name: String) -> void:
 	var tenth: int = replay.ticks * C.TENTHS / C.HZ % C.TENTHS
 	var clock_text := tr("score.duration") % [seconds / C.SECONDS_PER_MINUTE, seconds % C.SECONDS_PER_MINUTE, tenth]
 	label(tr("score.time") + "    " + clock_text, C.RESULT_TIME, C.SUBTITLE, C.PULSE)
-	dial(C.RANK_CENTER, C.RANK_RADIUS, replay.accuracy()/C.PERCENT)
+	label(tr("score.total") % [replay.score(), replay.sightings], C.RESULT_SCORE, C.BODY, C.ACCENT)
+	dial(C.RANK_CENTER, C.RANK_RADIUS, float(replay.score()) / C.PERCENT)
 	label(tr("score.rank"), C.RANK_CENTER - Vector2.DOWN * C.RANK_LABEL, C.BODY, C.MUTED, true)
 	label(tr(replay.rank_key()), C.RANK_CENTER - Vector2.DOWN * C.RANK_TYPE / 2, C.RANK_TYPE, C.PULSE, true)
 	buttons(C.RESULT_ROW, ["home", "again"] if stage == C.STAGES else ["next", "again", "home"])

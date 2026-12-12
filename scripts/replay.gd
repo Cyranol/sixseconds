@@ -7,7 +7,12 @@ var ticks := 0
 var frames: Array[PackedVector2Array] = []
 var turns := {}
 var detections := {}
-var pending: Array[int] = []
+var deadline := 0
+var start: Vector2
+var moved := false
+var risk := false
+var sightings := 0
+var target_ticks := 0
 var correct := 0
 var total := 0
 
@@ -21,21 +26,33 @@ func sample(player: Vector2, guards: Array) -> void:
 		frames.pop_front()
 	frames.append(frame)
 
-func predict() -> void:
-	total += 1
-	pending.append(ticks + C.PREDICTION_TICKS)
+func predict(player: Vector2) -> void:
+	if deadline > ticks:
+		return
+	start = player
+	moved = false
+	risk = false
+	deadline = ticks + C.PREDICTION_TICKS
 
 func finish() -> void:
-	# 安全抵达出口时，余下的预测窗口随本局结束。
-	correct += pending.size()
-	pending.clear()
+	# 没有走完整个判断窗口的安全抵达不送分。
+	deadline = 0
 
 func accuracy() -> float:
 	return float(correct * C.PERCENT) / total if total else 0.0
 
+func score() -> int:
+	var stealth := maxf(0.0, 1.0 - sightings * C.DETECTION_PENALTY)
+	var pace := minf(1.0, float(target_ticks) / maxi(ticks, 1))
+	var points := C.PERCENT * (stealth * C.STEALTH_WEIGHT + pace * C.TIME_WEIGHT)
+	if total > 0:
+		return roundi(points + accuracy() * C.JUDGMENT_WEIGHT)
+	return roundi(points / (C.STEALTH_WEIGHT + C.TIME_WEIGHT))
+
 func rank_key() -> String:
+	var points := score()
 	for threshold in C.RANKS:
-		if accuracy() >= threshold:
+		if points >= threshold:
 			return C.RANKS[threshold]
 	return C.RANKS[0]
 
@@ -53,9 +70,20 @@ func observe(id: int, previous: int, pose: Transform2D, guard, player: Vector2) 
 
 func advance(player: Vector2, guards: Array, exposed: bool, caught: bool) -> void:
 	ticks += 1
-	if exposed or caught:
-		pending.clear()
-	while not pending.is_empty() and pending.front() <= ticks:
-		pending.pop_front()
-		correct += 1
+	if deadline:
+		moved = moved or player.distance_to(start) >= C.PREDICTION_MOVE
+		if not risk:
+			for guard in guards:
+				var reach: float = C.HEARING * C.DOG_HEARING_MULTIPLIER if guard.dog else guard.view_range
+				if guard.position.distance_to(player) <= reach:
+					risk = true
+					break
+		if exposed or caught:
+			total += 1
+			deadline = 0
+		elif ticks >= deadline:
+			if moved and risk:
+				total += 1
+				correct += 1
+			deadline = 0
 	sample(player, guards)
