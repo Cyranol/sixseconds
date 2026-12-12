@@ -133,6 +133,8 @@ const VOICES := {
 	"echo": [[0, .16, 175, 60, .21, .17, 26], [.037, .1, 420, 220, .065, .13, 34],
 		[.08, .19, 785, 915, .047, .03, 16]],
 	"echo_start": [[0, .18, 440, 880, .076, .03, 14], [.062, .22, 660, 1320, .073, .02, 13]],
+	"nav": [[0, .038, 1174, 870, .047, .016, 84], [.012, .036, 1760, 1740, .016, 0, 75]],
+	"accept": [[0, .09, 586, 587, .067, .009, 34], [.039, .14, 880, 880, .047, 0, 27]],
 	"crouch": [[0, .09, 140, 85, .035, .045, 34]],
 	"walk": [[0, .13, 154, 65, .17, .08, 25], [.038, .09, 315, 210, .04, .085, 42]],
 	"run": [[0, .15, 173, 58, .27, .22, 22], [.036, .09, 390, 210, .06, .18, 35]],
@@ -154,6 +156,87 @@ const VOICES := {
 }
 const PAN := 2.0
 const EAR_RANGE := 18 * CELL
+
+# 配乐《余波》。80 BPM 的两个 4/4 小节恰好六秒，每格为十六分音符。
+const MUSIC := 35
+const SONG_STEP := 0.1875
+const SONG_PHRASE := 32
+const SONG_RATE := 16000
+const SONG_BUDGET_US := 1400
+const SONG_BLOCK := 64
+const SONG_FADE := 6.0
+const SONG_DUCK := .28
+const SONG_SILENT := .0001
+const NAV_INTERVAL_MS := 70
+const D5 := 587.329536
+const BELL_DURATION := 1.15
+const PAD_DURATION := 1.40
+const BASS_DURATION := .19
+const BELL_ATTACK := .004
+const BELL_DECAY := 3.4
+const BELL_INDEX := 1.08
+const BELL_RATIO := 3.005
+const BELL_SHINE := .32
+const BELL_BLOOM := 24.0
+const PAD_ATTACK := .22
+const PAD_DETUNE := .0063
+const PAD_OVERTONE := .24
+const PAD_AIR := .14
+const BASS_ATTACK := .008
+const BASS_DECAY := 17.0
+const BASS_EDGE := .41
+const NOTE_RELEASE := .048
+const OCTAVE := 12.0
+const SONG_HEADROOM := .48
+const BELL_DETUNE := .0016
+const ECHO_DETUNE := .997
+const PAD_SLOW := .44
+const PAD_TAPE := .08
+# Dm9 / Bbmaj9 / Fmaj9 / Cadd9。各行分别是低音、长音堆叠和六音动机，相对 D。
+const SONG_CHANGES := [
+	[0, [0, 7, 14, 15], [7, 12, 14, 15, 10, 7]],
+	[-4, [-4, 3, 10, 12], [3, 7, 10, 12, 7, 3]],
+	[3, [3, 7, 12, 14], [7, 12, 14, 19, 15, 14]],
+	[-2, [-2, 5, 10, 12], [10, 5, 2, 5, 10, 12]]
+]
+const PAD_ONSETS := [0, 1, 2, 3, 16, 17, 18, 19]
+const BELL_ONSETS := [0, 5, 8, 12, 19, 24]
+const BELL_VELOCITY := [.52, .38, .45, .51, .40, .32]
+const BELL_ECHO := 3
+const BELL_RETURN := .31
+const PAD_GAIN := .21
+const BASS_PATTERN := {0: .56, 3: .23, 6: .43, 10: .32, 14: .24}
+const BASS_UP := [3, 14]
+const KICK_PATTERN := {0: .61, 6: .48, 8: .45, 12: .54, 15: .19}
+const BRUSH_PATTERN := {2: .34, 5: .16, 10: .4, 13: .12, 14: .29}
+const BRUSH_LOW := .87
+const THUMP_DURATION := .24
+const THUMP_ATTACK := .002
+const THUMP_DECAY := 15.0
+const THUMP_BODY := 50.0
+const THUMP_PITCH := 1.7
+const THUMP_FALL := 72.0
+const BRUSH_DURATION := .105
+const BRUSH_DECAY := 52.0
+const BRUSH_METAL := 3540.0
+const BRUSH_EDGE := .22
+const BRUSH_SPREAD := .56
+const BASS_GRIT := .2
+const BASS_METER := 16
+const CODA := [0, 7, 12, 14, 19, 24]
+const CODA_GAIN := .46
+const CADENCE_GAP := .10
+const CODA_PAD := [0, 7, 14]
+# 同一节拍上的空气垫、玻璃琴、切分低音、鼓组和终止式。
+const SONG_MIX := {
+	"title": [.86, .78, .37, .22, 0.0],
+	"stealth": [.39, .12, .14, .0, 0.0],
+	"alert": [.42, .12, .57, .24, 0.0],
+	"chase": [.5, .06, .78, .79, 0.0],
+	"pause": [.23, .04, .0, .0, 0.0],
+	"caught": [.16, .11, .0, .0, 0.0],
+	"result": [.4, .0, .0, .0, 1.0]
+}
 
 const TABLET_SCALE := 0.5
 const TABLET_MARGIN := CELL
@@ -380,7 +463,8 @@ const BAR_EDGE := 12.0
 const HUD_PAUSE_PAD := 190.0
 
 const SETTINGS := "user://settings.json"
-const OPTION_ROWS := ["volume", "opacity", "assist", "vision_mode", "bind", "back"]
+const OPTION_ROWS := ["volume", "music", "opacity", "assist", "vision_mode", "bind", "back"]
+const SLIDERS := ["volume", "music", "opacity"]
 const PERCENT := 100
 const VOLUME := 80
 const OPACITY := 90
@@ -583,9 +667,9 @@ const PREVIEW_SCALE := 0.385
 const PREVIEW_PAD := Vector2(32, 88)
 const PREVIEW_STATS := Vector2(670, 705)
 const SETTINGS_POS := Vector2(152, 220)
-const SETTINGS_STEP := 95.0
+const SETTINGS_STEP := 80.0
 const SETTINGS_WIDTH := 976.0
-const SETTINGS_HEIGHT := 78.0
+const SETTINGS_HEIGHT := 66.0
 const TRACK_X := 590.0
 const TRACK_WIDTH := 368.0
 const TRACK_HEIGHT := 8.0

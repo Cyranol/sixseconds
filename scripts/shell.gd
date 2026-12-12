@@ -7,6 +7,9 @@ const Progress := preload("res://scripts/progress.gd")
 const Journal := preload("res://scripts/journal.gd")
 const PanelView := preload("res://scripts/panel.gd")
 const Game := preload("res://scripts/main.gd")
+const ThemeMusic := preload("res://scripts/theme_music.gd")
+
+var music := ThemeMusic.new()
 
 var settings: Settings
 var progress: Progress
@@ -38,6 +41,7 @@ func _ready() -> void:
 	Strings.install()
 	get_window().title = tr("game.title")
 	settings = Settings.new()
+	add_child(music)
 	progress = Progress.new()
 	overlay.layer = C.MENU_LAYER
 	add_child(overlay)
@@ -127,6 +131,7 @@ func play(from_start := false) -> void:
 	add_child(game)
 
 func back() -> void:
+	music.click()
 	match page:
 		"bind": open("settings", C.OPTION_ROWS.find("bind"))
 		"settings": open("pause" if game else "home")
@@ -136,6 +141,8 @@ func back() -> void:
 
 func choose() -> void:
 	var action := panel.actions[focus]
+	if action != "back":
+		music.click(true)
 	match action:
 		"continue", "next": play()
 		"start":
@@ -173,7 +180,7 @@ func choose() -> void:
 				settings.vision_mode = C.FLASHLIGHT if settings.vision_mode == C.OCCLUSION_ONLY else C.OCCLUSION_ONLY
 			settings.save()
 			render()
-		"volume", "opacity": adjust(1)
+		"volume", "music", "opacity": adjust(1)
 		_:
 			listening = true
 			render()
@@ -190,7 +197,7 @@ func slider(action: String, value: int) -> void:
 
 func adjust(direction: int) -> void:
 	var action := panel.actions[focus]
-	if action in ["volume", "opacity"]:
+	if action in C.SLIDERS:
 		slider(action, settings.get(action) + direction * C.SLIDER_STEP)
 	elif action in ["assist", "vision_mode"]:
 		choose()
@@ -253,13 +260,15 @@ func pointer(event: InputEventMouse) -> void:
 			if page == "bind" and settings.bindings.has(panel.actions[i]):
 				side = C.PAD if event.position.x > C.BIND_FIRST + C.BIND_GAP / 2 else C.KEYBOARD
 			if i != focus or side != slot or point != save_point:
+				if not click:
+					music.click()
 				focus = i
 				slot = side
 				save_point = point
 				render()
 			if not click:
 				return
-			if panel.actions[i] in ["volume", "opacity"]:
+			if panel.actions[i] in C.SLIDERS:
 				if event.position.x < C.TRACK_X - C.CELL or event.position.x > C.TRACK_X + C.TRACK_WIDTH + C.CELL:
 					return
 				dragging = true
@@ -302,6 +311,7 @@ func menu_input(event: InputEvent) -> void:
 		dir.x = int(event.is_action_pressed("nav_right")) - int(event.is_action_pressed("nav_left"))
 		dir.y = int(event.is_action_pressed("nav_down")) - int(event.is_action_pressed("nav_up"))
 	if dir.y:
+		music.click()
 		focus = posmod(focus + dir.y, panel.actions.size())
 		if page == "saves":
 			save_point = progress.preferred(focus + C.FIRST_STAGE)
@@ -352,6 +362,8 @@ func _input(event: InputEvent) -> void:
 		game.mark(event)
 
 func _process(delta: float) -> void:
+	if DisplayServer.get_name() != "headless":
+		music.advance(delta, settings.music, page, game)
 	if game:
 		game.hud.pause_hover.visible = not panel and not game.verdict and game.captor == C.NO_GUARD
 	if game and not panel:

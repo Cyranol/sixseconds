@@ -2,6 +2,7 @@ extends RefCounted
 
 const C := preload("res://scripts/config.gd")
 var volume := C.VOLUME
+var music := C.MUSIC
 var opacity := C.OPACITY
 var assist := false
 var vision_mode := C.VISION_MODE
@@ -12,6 +13,7 @@ func _init() -> void:
 		var data = JSON.parse_string(FileAccess.get_file_as_string(C.SETTINGS))
 		if data is Dictionary:
 			volume = clampi(int(data.get("volume", volume)), 0, C.PERCENT)
+			music = clampi(int(data.get("music", music)), 0, C.PERCENT)
 			opacity = clampi(int(data.get("opacity", opacity)), C.MIN_OPACITY, C.PERCENT)
 			assist = data.get("assist", false) == true
 			vision_mode = clampi(int(data.get("vision_mode", vision_mode)), C.OCCLUSION_ONLY, C.FLASHLIGHT)
@@ -51,7 +53,7 @@ func apply_audio() -> void:
 func save() -> void:
 	var file := FileAccess.open(C.SETTINGS, FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"volume": volume, "opacity": opacity, "assist": assist,
+		file.store_string(JSON.stringify({"volume": volume, "music": music, "opacity": opacity, "assist": assist,
 			"vision_mode": vision_mode, "bindings": bindings}))
 	else:
 		push_error(tr("error.save") % FileAccess.get_open_error())

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ZH := {
+	"menu.music": "音乐音量",
 	"hud.echo_help": "走到另一个三角，按 %s 放回声",
 	"hud.echo_match": "按 %s 放回声，站在三角上",
 	"hud.link": "双点同步   /   静音  %d 秒",

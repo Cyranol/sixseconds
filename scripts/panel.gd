@@ -326,7 +326,7 @@ func options(settings) -> void:
 		elif action == "vision_mode":
 			var mode := tr("menu.flashlight") if settings.effective_vision() == C.FLASHLIGHT else tr("menu.occlusion")
 			label(mode, Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.MUTED if settings.vision_locked() else C.ACCENT, true)
-		elif action in ["volume", "opacity"]:
+		elif action in C.SLIDERS:
 			var value: int = settings.get(action)
 			var low := C.MIN_OPACITY if action == "opacity" else 0
 			var span := C.TRACK_WIDTH * (value - low) / (C.PERCENT - low)
