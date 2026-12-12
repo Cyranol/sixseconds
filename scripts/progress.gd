@@ -31,7 +31,8 @@ func save() -> void:
 		"snapshot_alert": snapshot_alert}))
 
 func freeze(histories: Array, alert_history: AlertHistory) -> void:
-	if snapshot.is_empty():
+	if snapshot.size() != histories.size():
+		snapshot.clear()
 		snapshot_alert = alert_history.delayed()
 		for history in histories:
 			snapshot.append(history.delayed())

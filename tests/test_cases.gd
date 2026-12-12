@@ -192,3 +192,47 @@ func test_replay_mixed_accuracy() -> bool:
 	replay.advance(Vector2.ZERO, [], true, false)
 	replay.finish()
 	return replay.total == 2 and replay.correct == 1 and replay.accuracy() == C.PERCENT / 2.0
+
+func test_sentry_sweep_is_not_a_detection_turn() -> bool:
+	var guard := Guard.new({"sentry": true, "waypoints": [[0, 0]], "dwell": [0], "speed": 0}, AStarGrid2D.new())
+	var replay := Replay.new()
+	var before := guard.pose()
+	guard.patrol()
+	replay.observe(0, State.PATROL, before, guard, Vector2.RIGHT)
+	if replay.turns.has(0):
+		return false
+	before = guard.pose()
+	guard.step(guard.position + Vector2.RIGHT * C.CELL, false, C.SOUND[C.WALK])
+	replay.observe(0, State.PATROL, before, guard, Vector2.RIGHT)
+	return replay.turns.has(0)
+
+class InMemoryProgress extends "res://scripts/progress.gd":
+	var writes := 0
+
+	func save() -> void:
+		writes += 1
+
+func test_old_freeze_rebuilt_once() -> bool:
+	var progress := InMemoryProgress.new()
+	progress.stage = C.STAGES
+	progress.checkpoint = C.CHECKPOINTS
+	progress.snapshot = [_pose(0), _pose(1)]
+	var histories := []
+	var alert := Game.AlertHistory.new(0)
+	alert.record(Game.AlertHistory.ALARM)
+	for i in 4:
+		var history := Delay.new(0)
+		history.record(_pose(i + 2))
+		histories.append(history)
+	progress.freeze(histories, alert)
+	if progress.snapshot != [_pose(2), _pose(3), _pose(4), _pose(5)]:
+		return false
+	for history in histories:
+		for tick in C.SAMPLE_TICKS:
+			history.record(_pose(6))
+	for tick in C.SAMPLE_TICKS:
+		alert.record(Game.AlertHistory.NORMAL)
+	progress.freeze(histories, alert)
+	return (progress.stage == C.STAGES and progress.checkpoint == C.CHECKPOINTS
+		and progress.writes == 1 and progress.snapshot_alert == Game.AlertHistory.ALARM
+		and progress.snapshot == [_pose(2), _pose(3), _pose(4), _pose(5)])

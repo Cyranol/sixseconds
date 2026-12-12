@@ -41,9 +41,11 @@ func rank_key() -> String:
 
 func observe(id: int, previous: int, pose: Transform2D, guard, player: Vector2) -> void:
 	var mode: int = guard.state.mode
-	if previous == State.PATROL and mode in [State.PATROL, State.SUSPICIOUS]:
+	if previous == State.PATROL and (mode == State.SUSPICIOUS or (mode == State.PATROL and not guard.sentry)):
 		if not pose.x.is_equal_approx(guard.facing):
 			turns[id] = {"tick": ticks, "point": pose.origin}
+	if guard.sentry and mode == State.PATROL:
+		turns.erase(id)
 	if previous in [State.PATROL, State.SUSPICIOUS] and mode in [State.CHASE, State.ARREST]:
 		# 直接发现发生在步首，听声转身结束时的发现发生在步末。
 		var at := ticks + int(previous == State.SUSPICIOUS)
