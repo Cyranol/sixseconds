@@ -94,6 +94,7 @@ var facing := Vector2.UP
 var size: Vector2
 var nav := Nav.new()
 var progress: Progress
+var checkpoint := 0 # 本次尝试的进度，重开不覆盖“继续游戏”的存档。
 var settings: Settings
 var device: int
 var cursor: Line2D
@@ -148,9 +149,9 @@ func _ready() -> void:
 		var shape := RectangleShape2D.new()
 		shape.size = area.size
 		add_body(wall, shape)
-	player.position = nav.spawn if progress.checkpoint == 0 else nav.checkpoints[progress.checkpoint - 1]
+	player.position = nav.spawn if checkpoint == 0 else nav.checkpoints[checkpoint - 1]
 	departure = player.position
-	carrying = progress.carrying or progress.stage in progress.archives
+	carrying = (checkpoint > 0 and progress.carrying) or progress.stage in progress.archives
 	replay.target_ticks = ceili(nav.distance(departure, nav.goal) / C.WALK * C.TARGET_TIME_FACTOR * C.HZ)
 	player.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	player.collision_layer = 0
@@ -181,7 +182,7 @@ func _ready() -> void:
 	record_frame()
 	add_child(world)
 	world.build(size, nav, false, guards)
-	world.activate(progress.checkpoint)
+	world.activate(checkpoint)
 	lure_audio = Footsteps.new()
 	add_child(lure_audio)
 	beacon = world.line(world, world.circle(C.DECOY_RING), C.PULSE, C.EDGE, true)
@@ -310,13 +311,15 @@ func check_progress() -> void:
 		blackout_ticks -= 1
 		if blackout_ticks == 0:
 			play_cue("power_on")
-	for i in range(progress.checkpoint, nav.checkpoints.size()):
+	for i in range(checkpoint, nav.checkpoints.size()):
 		if player.position.distance_to(nav.checkpoints[i]) <= C.PAD_RADIUS:
-			progress.checkpoint = i + 1
-			progress.carrying = carrying
-			progress.save()
-			world.activate(progress.checkpoint)
-			if progress.checkpoint == data.blackout_checkpoint:
+			checkpoint = i + 1
+			if checkpoint > progress.checkpoint or (checkpoint == progress.checkpoint and carrying and not progress.carrying):
+				progress.checkpoint = checkpoint
+				progress.carrying = carrying
+				progress.save()
+			world.activate(checkpoint)
+			if checkpoint == data.blackout_checkpoint:
 				blackout_ticks = roundi(data.blackout_seconds * C.HZ)
 				play_cue("power_off")
 	if blackout.visible and blackout_ticks == 0 and layer.visible:

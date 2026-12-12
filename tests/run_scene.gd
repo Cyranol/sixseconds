@@ -74,10 +74,24 @@ func run() -> void:
 	trial.player.position = trial.nav.archive
 	trial.check_progress()
 	check(trial.carrying and trial.replay.target_ticks > direct and not trial.archive.visible, "archive detour")
-	trial.player.position = trial.nav.checkpoints.front()
+	trial.player.position = trial.nav.checkpoints.back()
 	trial.check_progress()
+	trial.captor = 0
+	trial.show_verdict()
+	var retry := InputEventAction.new()
+	retry.action = "retry"
+	retry.pressed = true
+	menu._input(retry)
+	var fresh := menu.game
+	check(fresh.player.position == fresh.nav.spawn and fresh.replay.target_ticks == direct, "retry at level start")
+	check(not fresh.carrying and fresh.archive.visible, "retry without undelivered archive")
+	fresh.player.position = fresh.nav.checkpoints.front()
+	fresh.check_progress()
+	check(fresh.checkpoint == 1 and menu.progress.checkpoint == C.CHECKPOINTS, "retry preserves furthest save")
+	menu.open("home")
 	menu.play()
 	trial = menu.game
+	check(trial.player.position == trial.nav.checkpoints.back(), "continue at saved checkpoint")
 	check(trial.carrying and not trial.archive.visible, "archive checkpoint")
 	trial.player.position = trial.nav.goal
 	trial.check_progress()

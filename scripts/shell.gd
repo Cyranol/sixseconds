@@ -81,7 +81,7 @@ func resume() -> void:
 	game.apply_settings()
 	get_tree().paused = false
 
-func play() -> void:
+func play(from_start := false) -> void:
 	if game:
 		remove_child(game)
 		game.queue_free()
@@ -93,6 +93,7 @@ func play() -> void:
 	get_tree().paused = false
 	stage = progress.stage
 	game = Game.new(progress, settings, device, maps[stage - C.FIRST_STAGE])
+	game.checkpoint = 0 if from_start else progress.checkpoint
 	game.cleared.connect(open.bind("result"))
 	add_child(game)
 
@@ -252,7 +253,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if game.verdict:
 		if event.is_action_pressed("retry"):
-			play()
+			play(true)
 		elif event.is_action_pressed("pause"):
 			open("home")
 		else:
