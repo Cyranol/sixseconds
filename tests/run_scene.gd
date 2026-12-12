@@ -2,6 +2,7 @@ extends SceneTree
 
 const Shell := preload("res://scripts/shell.gd")
 const C := preload("res://scripts/config.gd")
+const Figure := preload("res://scripts/figure.gd")
 const Cases := preload("res://tests/test_cases.gd")
 var failed := false
 
@@ -17,7 +18,7 @@ func run() -> void:
 	var menu := Shell.new()
 	root.add_child(menu)
 	check(menu.panel != null and menu.page == "home", "home")
-	menu.progress = Cases.InMemoryProgress.new()
+	menu.progress = Cases.InMemoryProgress.new(true)
 	menu.settings.assist = false
 	menu.progress.archives.clear()
 	for stage in range(C.FIRST_STAGE, C.STAGES + 1):
@@ -38,6 +39,17 @@ func run() -> void:
 			game.blackout_ticks = 1
 			await physics_frame
 		check(game.replay.deadline > 0, "first picture %d" % stage)
+		check(game.world.player_dot.kind == Figure.RUNNER, "player figure")
+		for i in game.guards.size():
+			var kind := Figure.DOG if game.guards[i].dog else Figure.GUARD
+			check(game.world.patrols[i].kind == kind and game.tablet.patrols[i].kind == kind, "patrol figures")
+			check(is_zero_approx(game.tablet.patrols[i].global_rotation), "upright tablet figure")
+			if kind == Figure.DOG:
+				var pose := game.guards[i].pose()
+				game.world.show_guard(i, pose, true, false, false, game.alert.level, true)
+				check(game.world.patrols[i].calling and not game.tablet.patrols[i].calling, "live dog cue only")
+				game.world.show_guard(i, pose, false, false, false, game.alert.level, true)
+				check(not game.world.patrols[i].is_visible_in_tree(), "hidden dog cue")
 		game.set_tablet(false)
 		if game.data.tablet_once:
 			check(menu.progress.snapshot.size() == game.guards.size(), "upgraded snapshot")
@@ -56,6 +68,7 @@ func run() -> void:
 		check(verdict.summary == tr(text), "verdict event summary")
 		check(verdict.history.enemies.size() == game.guards.size(), "history")
 		check(verdict.live.enemies.size() == game.guards.size(), "live")
+		check(verdict.player.kind == Figure.RUNNER, "replay figure")
 		verdict.seek(game.replay.ticks)
 		check(not verdict.playing and verdict.player.position == game.replay.frames.back().player, "scrub")
 		var button := InputEventAction.new()

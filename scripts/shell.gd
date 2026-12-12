@@ -9,6 +9,8 @@ const Game := preload("res://scripts/main.gd")
 
 var settings: Settings
 var progress: Progress
+var campaign: Progress
+var save_point := 0
 var game: Game
 var stage: int
 var overlay := CanvasLayer.new()
@@ -22,8 +24,15 @@ var listening := false
 var dragging := false
 var stick := Vector2i.ZERO
 
+func center_board() -> void:
+	# 所有画布一起平移。Godot 在分发输入前做逆变换，物理坐标保持原样。
+	var margin := (get_viewport_rect().size - C.SCREEN) / 2
+	get_viewport().global_canvas_transform = Transform2D(0, margin)
+
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	get_viewport().size_changed.connect(center_board)
+	center_board()
 	Engine.physics_ticks_per_second = C.HZ
 	Strings.install()
 	get_window().title = tr("game.title")
@@ -51,12 +60,17 @@ func render() -> void:
 	overlay.add_child(panel)
 	panel.frame(page, focus, device, listening)
 	match page:
-		"home": panel.home(progress)
-		"stages": panel.stages(maps, progress.archives)
+		"home": panel.home(progress, tr(maps[progress.stage - C.FIRST_STAGE].name))
+		"stages", "saves", "practice": panel.stages(maps, progress, page, save_point)
 		"settings": panel.options(settings)
 		"bind": panel.bindings(settings, slot, listening)
-		"pause": panel.buttons(C.PAUSE_ROW, ["resume", "settings", "home"])
-		"result": panel.result(stage, game.replay, tr(game.data.name), progress.archives.size())
+		"pause":
+			panel.buttons(C.PAUSE_ROW, ["resume", "settings", "home"])
+			if progress.practice:
+				panel.label(tr("menu.trial"), C.TRIAL_NOTE, C.SMALL, C.PULSE, true)
+		"result":
+			panel.result(stage, game.replay, tr(game.data.name), progress.archives.size())
+			panel.unlock_status(stage, progress, maps)
 
 func open(target: String, selected := 0) -> void:
 	page = target
@@ -66,6 +80,11 @@ func open(target: String, selected := 0) -> void:
 	if target == "home" and game:
 		game.queue_free()
 		game = null
+		if campaign:
+			progress = campaign
+			campaign = null
+	if target == "saves":
+		save_point = progress.checkpoint
 	if target == "bind":
 		slot = device
 	get_tree().paused = game != null
@@ -101,17 +120,31 @@ func back() -> void:
 	match page:
 		"bind": open("settings", C.OPTION_ROWS.find("bind"))
 		"settings": open("pause" if game else "home")
-		"stages", "result": open("home")
+		"practice": open("stages", progress.stage - C.FIRST_STAGE)
+		"stages", "saves", "result": open("home")
 		"pause": resume()
 
 func choose() -> void:
 	var action := panel.actions[focus]
 	match action:
-		"start", "continue", "next": play()
-		"again", "level":
-			progress.select(stage if action == "again" else focus + C.FIRST_STAGE)
+		"continue", "next": play()
+		"start":
+			progress.select(C.FIRST_STAGE)
 			play()
-		"stages": open("stages", progress.stage - C.FIRST_STAGE)
+		"again", "level":
+			if page == "practice" and OS.is_debug_build():
+				campaign = progress
+				progress = Progress.new(true)
+			if progress.select(stage if action == "again" else focus + C.FIRST_STAGE):
+				play()
+		"restore":
+			if progress.restore(focus + C.FIRST_STAGE, save_point):
+				progress.save()
+				play()
+		"stages", "saves": open(action, progress.stage - C.FIRST_STAGE)
+		"practice":
+			if OS.is_debug_build():
+				open("practice", progress.stage - C.FIRST_STAGE)
 		"home", "settings", "bind": open(action)
 		"resume": resume()
 		"exit": get_tree().quit()
@@ -152,11 +185,15 @@ func adjust(direction: int) -> void:
 	elif page == "bind" and settings.bindings.has(action):
 		slot = C.KEYBOARD if direction < 0 else C.PAD
 		render()
+	elif action == "restore":
+		save_point = posmod(save_point + direction, C.CHECKPOINTS + 1)
+		render()
 
 func capture(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
-	if event.is_action_pressed("pause"):
+	# 先处理底部取消，避免将这次点击录入为新键。
+	if event.is_action_pressed("pause") or clicked(event, panel.areas[panel.actions.find("back")]):
 		listening = false
 	elif slot == C.KEYBOARD and event is InputEventKey and event.keycode != KEY_NONE:
 		settings.bind(panel.actions[focus], slot, event.keycode)
@@ -178,15 +215,35 @@ func pointer(event: InputEventMouse) -> void:
 		dragging = false
 		return
 	if not dragging:
+		for p in panel.load_spots:
+			if panel.load_spots[p].distance_to(event.position) <= C.PREVIEW_PIN:
+				if p != save_point:
+					save_point = p
+					render()
+				if click:
+					choose()
+				return
 		for i in panel.areas.size():
 			if not panel.areas[i].has_point(event.position):
 				continue
 			var side := slot
+			var point := save_point
+			if panel.actions[i] == "restore":
+				point = progress.preferred(i + C.FIRST_STAGE)
+				if event.position.x >= panel.slot_rect(panel.areas[i], 0).position.x:
+					point = -1
+					for p in C.CHECKPOINTS + 1:
+						if panel.slot_rect(panel.areas[i], p).has_point(event.position):
+							point = p
+							break
+					if point < 0:
+						return
 			if page == "bind" and settings.bindings.has(panel.actions[i]):
 				side = C.PAD if event.position.x > C.BIND_FIRST + C.BIND_GAP / 2 else C.KEYBOARD
-			if i != focus or side != slot:
+			if i != focus or side != slot or point != save_point:
 				focus = i
 				slot = side
+				save_point = point
 				render()
 			if not click:
 				return
@@ -202,6 +259,9 @@ func pointer(event: InputEventMouse) -> void:
 		var low := C.MIN_OPACITY if action == "opacity" else 0
 		var fraction := clampf((event.position.x - C.TRACK_X) / C.TRACK_WIDTH, 0, 1)
 		slider(action, roundi(lerpf(low, C.PERCENT, fraction)))
+
+func clicked(event: InputEvent, area: Rect2) -> bool:
+	return event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and area.has_point(event.position)
 
 func menu_input(event: InputEvent) -> void:
 	if listening:
@@ -231,6 +291,8 @@ func menu_input(event: InputEvent) -> void:
 		dir.y = int(event.is_action_pressed("nav_down")) - int(event.is_action_pressed("nav_up"))
 	if dir.y:
 		focus = posmod(focus + dir.y, panel.actions.size())
+		if page == "saves":
+			save_point = progress.preferred(focus + C.FIRST_STAGE)
 		render()
 	elif dir.x:
 		adjust(dir.x)
@@ -252,16 +314,18 @@ func _input(event: InputEvent) -> void:
 		menu_input(event)
 		return
 	if game.verdict:
-		if event.is_action_pressed("retry"):
-			play(true)
-		elif event.is_action_pressed("pause"):
+		if clicked(event, C.REPLAY_HOME_HIT) or event.is_action_pressed("pause"):
 			open("home")
+		elif clicked(event, C.SCRUB.grow(C.BAR_TYPE)):
+			game.verdict.control(event)
+		elif clicked(event, C.RETRY_HIT) or event.is_action_pressed("retry"):
+			play(true)
 		else:
 			game.verdict.control(event)
 		return
 	if game.captor != C.NO_GUARD:
 		return
-	if event.is_action_pressed("pause"):
+	if event.is_action_pressed("pause") or clicked(event, C.PAUSE_HIT):
 		game.set_tablet(false)
 		open("pause")
 	elif event.is_action_pressed("tablet"):
@@ -270,9 +334,11 @@ func _input(event: InputEvent) -> void:
 		game.set_tablet(false)
 	elif event.is_action_pressed("decoy"):
 		game.drop_decoy()
-	elif event.is_action_pressed("pin"):
+	elif event.is_action_pressed("pin") or event is InputEventMouse:
 		game.mark(event)
 
 func _process(delta: float) -> void:
+	if game:
+		game.hud.pause_hover.visible = not panel and not game.verdict and game.captor == C.NO_GUARD
 	if game and not panel:
 		game.move_cursor(delta)

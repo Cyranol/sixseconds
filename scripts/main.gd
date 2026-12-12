@@ -8,6 +8,7 @@ const State := preload("res://scripts/guard_state.gd")
 const Buffer := preload("res://scripts/delay_buffer.gd")
 const AlertHistory := preload("res://scripts/alert_history.gd")
 const View := preload("res://scripts/view.gd")
+const MarkBar := preload("res://scripts/mark_bar.gd")
 const Decoy := preload("res://scripts/decoy.gd")
 const Bank := preload("res://scripts/sound_bank.gd")
 const StepNoise := preload("res://scripts/noise.gd")
@@ -99,6 +100,7 @@ var settings: Settings
 var device: int
 var cursor: Line2D
 var pause_tag: View
+var mark_bar := MarkBar.new()
 var feed_sample := -1
 var new_read := false
 var data: Dictionary
@@ -181,7 +183,7 @@ func _ready() -> void:
 		add_child(audio)
 	record_frame()
 	add_child(world)
-	world.build(size, nav, false, guards)
+	world.build(size, nav, false, guards, progress.stage)
 	world.activate(checkpoint)
 	lure_audio = Footsteps.new()
 	add_child(lure_audio)
@@ -191,7 +193,7 @@ func _ready() -> void:
 	layer.add_child(tablet)
 	tablet.scale = Vector2.ONE * C.TABLET_SCALE
 	tablet.position = size * (1.0 - C.TABLET_SCALE) - Vector2.ONE * C.TABLET_MARGIN
-	tablet.build(size, nav, true, guards)
+	tablet.build(size, nav, true, guards, progress.stage)
 	cursor = tablet.line(tablet, tablet.circle(C.CURSOR_SIZE), C.CYAN, C.EDGE, true)
 	cursor.position = size / 2
 	for axis in [Vector2.RIGHT, Vector2.DOWN]:
@@ -201,6 +203,10 @@ func _ready() -> void:
 	blackout.color = Color.BLACK
 	blackout.hide()
 	layer.add_child(blackout)
+	layer.add_child(mark_bar)
+	mark_bar.changed.connect(sync_marks)
+	get_window().focus_exited.connect(mark_bar.cancel_hold)
+	get_window().mouse_exited.connect(mark_bar.cancel_hold)
 	pause_tag = View.new()
 	layer.add_child(pause_tag)
 	pause_tag.position = tablet.position - Vector2.DOWN * C.ASSIST_BADGE.y
@@ -226,6 +232,7 @@ func apply_settings() -> void:
 	tablet.modulate.a = float(settings.opacity) / C.PERCENT
 	cursor.visible = device == C.PAD
 	pause_tag.visible = settings.assist
+	mark_bar.configure(tablet, settings, device)
 	world.vision_mode = settings.effective_vision()
 	world.noise_dashes.visible = settings.assist
 	hud.hints(size, data.delay_ms, settings, device)
@@ -314,10 +321,7 @@ func check_progress() -> void:
 	for i in range(checkpoint, nav.checkpoints.size()):
 		if player.position.distance_to(nav.checkpoints[i]) <= C.PAD_RADIUS:
 			checkpoint = i + 1
-			if checkpoint > progress.checkpoint or (checkpoint == progress.checkpoint and carrying and not progress.carrying):
-				progress.checkpoint = checkpoint
-				progress.carrying = carrying
-				progress.save()
+			progress.reach(checkpoint, carrying)
 			world.activate(checkpoint)
 			if checkpoint == data.blackout_checkpoint:
 				blackout_ticks = roundi(data.blackout_seconds * C.HZ)
@@ -326,6 +330,9 @@ func check_progress() -> void:
 		update_feed()
 	blackout.visible = blackout_ticks > 0
 	tablet.visible = not blackout.visible
+	mark_bar.visible = tablet.visible
+	if blackout.visible:
+		mark_bar.cancel_hold()
 	if player.position.distance_to(nav.goal) > C.PAD_RADIUS:
 		return
 	set_physics_process(false)
@@ -338,6 +345,10 @@ func set_tablet(open: bool) -> void:
 	if open == layer.visible:
 		return
 	layer.visible = open
+	world.mark_layer.visible = not open
+	mark_bar.cancel_hold()
+	if open and tablet.visible:
+		mark_bar.hover(cursor.position if device == C.PAD else tablet.get_local_mouse_position())
 	play_cue("open" if open else "close")
 	if open:
 		new_read = not data.tablet_once or progress.snapshot.size() != histories.size()
@@ -347,18 +358,26 @@ func set_tablet(open: bool) -> void:
 		get_tree().paused = false
 
 func move_cursor(delta: float) -> void:
-	if device == C.PAD and layer.visible and tablet.visible:
+	if not layer.visible or not tablet.visible:
+		return
+	mark_bar.advance(delta)
+	if device == C.PAD:
 		var dir := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 		cursor.position = (cursor.position + dir * C.CURSOR_SPEED * delta).clamp(C.CENTER, size - C.CENTER)
+		mark_bar.hover(cursor.position)
 
 func mark(event: InputEvent) -> void:
 	if layer.visible and tablet.visible:
 		var point := cursor.position if device == C.PAD else tablet.get_local_mouse_position()
-		if event is InputEventMouseButton:
+		if event is InputEventMouse:
 			point = tablet.get_global_transform_with_canvas().affine_inverse() * event.position
-		if Rect2(Vector2.ZERO, size).has_point(point) and tablet.marks.size() < C.MAX_MARKS:
-			tablet.mark(point)
-			replay.pins.append({"tick": replay.ticks, "point": point})
+		mark_bar.handle(event, point)
+
+func sync_marks() -> void:
+	world.show_marks(tablet.marks)
+	replay.pins = tablet.marks
+	if replay.frames.back().tick == replay.ticks:
+		replay.frames.back().pins = replay.pins
 
 func update_feed() -> void:
 	if blackout_ticks > 0:
@@ -476,4 +495,5 @@ func _physics_process(_delta: float) -> void:
 	for i in guards.size():
 		var guard := guards[i]
 		var sighted := blackout_ticks == 0 and guard.has_sight(guard.position)
-		world.show_guard(i, guard.pose(), world.can_player_see(guard), sighted, scan, alert.level)
+		var sniffing := guard.dog and boots[i].cue != null and boots[i].cue.playing
+		world.show_guard(i, guard.pose(), world.can_player_see(guard), sighted, scan, alert.level, sniffing)

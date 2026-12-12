@@ -4,13 +4,17 @@ const C := preload("res://scripts/config.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Nav := preload("res://scripts/nav.gd")
 const Deck := preload("res://scripts/deck.gd")
+const Exterior := preload("res://scripts/exterior.gd")
+const Insignia := preload("res://scripts/insignia.gd")
+const Figure := preload("res://scripts/figure.gd")
 const AlertHistory := preload("res://scripts/alert_history.gd")
 var runner: Node2D
 var vision_mode := C.VISION_MODE
 var clear_sight: Dictionary[RefCounted, bool] = {}
 var enemies: Array[Node2D] = []
 var light: Polygon2D
-var player_dot: Polygon2D
+var player_dot: Figure
+var patrols: Array[Figure] = []
 var solid_rim: Line2D
 var dashed_rim: Node2D
 var posture_tween: Tween
@@ -23,11 +27,15 @@ var trail: Array[Polygon2D] = []
 var trail_positions: Array[Vector2] = []
 var sights: Array[Polygon2D] = []
 var arrest: Line2D
-var marks: Array[Vector2] = []
+var marks: Dictionary[int, Vector2] = {}
+var mark_layer: Node2D
+var badges: Dictionary[int, Vector2] = {}
+var landmarks: Array[Vector2] = []
 var pads: Array[Line2D] = []
 var shortcuts: Node2D
 var clock: Node2D
 var pause_hint: Node2D
+var pause_hover: Control
 var posture_labels: Dictionary[float, Node2D] = {}
 var stamina_track: Panel
 var stamina_bar: Panel
@@ -74,6 +82,18 @@ func plate(area: Rect2, fill: Color, rim: Color, cut := C.NOTCH) -> Polygon2D:
 	line(face, face.polygon, rim, C.THIN, true)
 	return face
 
+# 悬停反馈与点击共用同一矩形。按键和鼠标动作统一由 shell 分发。
+func action_plate(area: Rect2, fill: Color, rim: Color) -> Control:
+	var face := plate(area, fill, rim, minf(C.NOTCH, area.size.y / 4))
+	var hover := Control.new()
+	hover.position = area.position
+	hover.size = area.size
+	hover.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hover.mouse_entered.connect(func(): face.color = fill.lightened(C.BUTTON_HOVER))
+	hover.mouse_exited.connect(func(): face.color = fill)
+	face.add_child(hover)
+	return hover
+
 func corners(area: Rect2, ink: Color, length := C.ICON_SIZE, width := C.EDGE) -> void:
 	for sign_xy in [Vector2.ONE, Vector2(-1,1), Vector2(1,-1), -Vector2.ONE]:
 		var at: Vector2 = area.get_center() + area.size * sign_xy / 2
@@ -109,33 +129,40 @@ func dashed_circle(parent: Node2D, radius: float, count: int, ink: Color, width:
 		else:
 			parent.get_child(i).points = points
 
-func plan_wall(area: Rect2) -> void:
-	box(area.grow(-C.THIN), C.PLAN_WALL)
-	box(Rect2(area.position + Vector2.ONE * C.THIN, Vector2(area.size.x - C.THIN * 2, C.THIN)), C.PLAN_LINE)
+func plan_wall(area: Rect2, fill := C.PLAN_WALL, rim := C.PLAN_LINE) -> void:
+	box(area.grow(-C.THIN), fill)
+	box(Rect2(area.position + Vector2.ONE * C.THIN, Vector2(area.size.x - C.THIN * 2, C.THIN)), rim)
 
-func actor(ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
+func insignia(stage: int, at: Vector2, diameter: float) -> void:
+	var emblem := Insignia.new(stage, diameter)
+	add_child(emblem)
+	emblem.position = at
+
+func actor(kind: int, ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
 	var pivot := Node2D.new()
 	add_child(pivot)
 	pivot.add_child(beam)
-	var r := C.RADIUS * zoom
-	glow(pivot, Vector2.ZERO, r * C.ACTOR_GLOW, Color(ink, C.LAMP_WASH))
-	var dot := Polygon2D.new()
-	dot.polygon = circle(r)
-	dot.color = ink
-	pivot.add_child(dot)
-	line(dot, circle(r), C.FRAME_INK, C.EDGE, true)
-	var rim := line(dot, circle(r * C.RING), ink, C.THIN * zoom, true)
-	if beam == light:
-		player_dot = dot
-		solid_rim = rim
+	line(beam, [], C.VISION_EDGE, C.VISION_WIDTH, true)
+	glow(pivot, Vector2.ZERO, C.RADIUS * zoom * C.ACTOR_GLOW, Color(ink, C.LAMP_WASH))
+	var figure := Figure.new(kind, ink)
+	pivot.add_child(figure)
+	figure.scale = Vector2.ONE * zoom
+	if kind == Figure.RUNNER:
+		player_dot = figure
+		solid_rim = line(figure, circle(C.FIGURE_RING), Color(ink, C.FIGURE_RIM), C.THIN, true)
+		solid_rim.show_behind_parent = true
 		dashed_rim = Node2D.new()
-		dot.add_child(dashed_rim)
-		dashed_circle(dashed_rim, r * C.RING, C.CROUCH_DASHES, ink, C.EDGE)
+		figure.add_child(dashed_rim)
+		dashed_rim.show_behind_parent = true
+		dashed_circle(dashed_rim, C.FIGURE_RING, C.CROUCH_DASHES, ink, C.EDGE)
 		dashed_rim.hide()
-	var tip := Polygon2D.new()
-	tip.polygon = PackedVector2Array([Vector2(r, -r / 2), Vector2(r * C.POINTER, 0), Vector2(r, r / 2)])
-	tip.color = ink
-	dot.add_child(tip)
+	else:
+		patrols.append(figure)
+	if kind != Figure.DOG:
+		var r := C.FIGURE_RING
+		var pointer := [Vector2(r, -C.BEVEL), Vector2(r + C.BEVEL, 0), Vector2(r, C.BEVEL)]
+		line(pivot, pointer, C.OUTLINE, C.BEVEL).scale = Vector2.ONE * zoom
+		line(pivot, pointer, ink, C.EDGE).scale = Vector2.ONE * zoom
 	return pivot
 
 func hearing_ring(pivot: Node2D, zoom: float) -> void:
@@ -146,20 +173,22 @@ func hearing_ring(pivot: Node2D, zoom: float) -> void:
 		var axis := Vector2.from_angle(TAU * i / C.DOG_TICKS)
 		line(pivot, [axis * (radius - C.DOG_TICK_LENGTH), axis * radius], ink, C.EDGE * zoom)
 
-func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
+func build(size: Vector2, nav: Nav, tablet: bool, guards: Array, stage := 0) -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
+	# 回放保留统一的监视器底色，平板用当前场景的冷色简图。
+	var room: Dictionary = C.ROOMS.get(stage, {})
+	var accent: Color = room.get("accent", C.CYAN)
 	if tablet:
 		box(bounds.grow(C.FRAME),C.FRAME_INK)
-		plate(bounds.grow(C.BEVEL),C.PANEL,C.CYAN)
-	box(bounds, C.PANEL if tablet else C.FLOOR)
-	glow(self,size/2,size.x/2,C.FLOOR_GLOW)
-	if tablet:
+		plate(bounds.grow(C.BEVEL),C.PANEL,accent)
+		box(bounds, C.PANEL.lerp(room.get("floor", C.PANEL), C.ROOM_HUD))
+		glow(self,size/2,size.x/2,C.FLOOR_GLOW)
 		for x in range(0, int(size.x), int(C.CELL)):
 			box(Rect2(x, 0, C.THIN, size.y), C.SCAN_GRID)
 		for y in range(0, int(size.y), int(C.CELL)):
 			box(Rect2(0, y, size.x, C.THIN), C.SCAN_GRID)
 	else:
-		add_child(Deck.new(size, nav.walls))
+		add_child(Deck.new(size, nav.walls, stage))
 		var start := nav.spawn + Vector2.DOWN * C.CELL - Vector2.RIGHT * C.BRAND_BARS * C.BRAND_STEP / 2
 		for i in C.BRAND_BARS:
 			var p := start + Vector2.RIGHT * i * C.BRAND_STEP
@@ -174,10 +203,19 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 				var dir := Vector2.from_angle(TAU * i / C.GLARE_RAYS)
 				line(sun, [dir * C.CENTER.x, dir * C.PAD_RADIUS], C.GLARE_ICON, C.EDGE)
 	if tablet:
+		var fill := C.PLAN_WALL.lerp(room.get("wall",C.PLAN_WALL), C.ROOM_HUD)
+		var rim := C.PLAN_LINE.lerp(room.get("accent",C.PLAN_LINE), C.ROOM_TRIM)
 		for area in nav.walls:
-			plan_wall(area)
-		corners(bounds.grow(C.BEVEL), C.CYAN, C.SCREEN_RIM, C.BEVEL)
-	else:
+			plan_wall(area, fill, rim)
+		corners(bounds.grow(C.BEVEL), accent, C.SCREEN_RIM, C.BEVEL)
+	# 标记铺在地图上，人物、存档数字和出口箭头仍画在最前面。
+	mark_layer = Node2D.new()
+	add_child(mark_layer)
+	mark_layer.scale = Vector2.ONE / scale.x
+	if not tablet:
+		mark_layer.modulate.a = C.PIN_WORLD_ALPHA
+		landmarks.append_array(nav.checkpoints)
+		landmarks.append(nav.goal)
 		for i in nav.checkpoints.size():
 			var center := nav.checkpoints[i]
 			glow(self, center, C.LAMP_RANGE, Color(C.PAD_INK,C.LAMP_WASH))
@@ -192,7 +230,7 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		var r := C.PAD_RADIUS
 		glow(self,nav.goal,C.LAMP_RANGE,Color(C.EXIT_INK,C.LAMP_WASH))
 		var gate := Rect2(nav.goal-Vector2.ONE*r,Vector2.ONE*r*2)
-		box(gate,Color(C.EXIT_INK,C.LAMP_WASH))
+		box(gate,C.GATE_BASE)
 		corners(gate,C.EXIT_INK,C.BRACKET_SIZE)
 		arrow(nav.goal, r * C.EXIT_ARROW)
 		noise_ring = line(self, [], C.ALERT, C.NOISE_WIDTH, true)
@@ -202,7 +240,10 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		set_noise(C.WALK)
 		for alpha in C.TRAIL_ALPHA:
 			var ghost := Polygon2D.new()
-			ghost.polygon = circle(C.RADIUS)
+			ghost.polygon = PackedVector2Array([Vector2(-9,-5), Vector2(-6,-13), Vector2(0,-16),
+				Vector2(8,-11), Vector2(8,-4), Vector2(12,1), Vector2(7,5), Vector2(9,14),
+				Vector2(4,14), Vector2(0,8), Vector2(-5,14), Vector2(-10,14), Vector2(-7,5),
+				Vector2(-11,2), Vector2(-16,0), Vector2(-9,-2)])
 			ghost.color = Color(C.PLAYER, alpha)
 			ghost.hide()
 			add_child(ghost)
@@ -213,7 +254,10 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		sights.append(sight)
 		var color := C.FEED if tablet else C.ENEMY
 		var zoom := C.DOT_SCALE if tablet else 1.0
-		var enemy := actor(C.DOG_INK if guard.dog else color, sight, zoom)
+		var kind := Figure.DOG if guard.dog else Figure.GUARD
+		var enemy := actor(kind, C.DOG_INK if guard.dog else color, sight, zoom)
+		if not tablet:
+			patrols.back().z_index = C.PLAYER_Z
 		enemies.append(enemy)
 		enemy.hide()
 		if guard.dog:
@@ -229,8 +273,9 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 	if not tablet:
 		light = Polygon2D.new()
 		light.modulate = C.BEAM
-		runner = actor(C.PLAYER, light, 1.0)
+		runner = actor(Figure.RUNNER, C.PLAYER, light, 1.0)
 		runner.z_index = C.PLAYER_Z
+		light.z_index = -C.PLAYER_Z
 		arrest = line(self, circle(C.RADIUS), C.ENEMY, C.EDGE, true)
 		arrest.z_index = C.PLAYER_Z
 		arrest.hide()
@@ -246,24 +291,40 @@ func posture_label(key: String, at: Vector2, pace: float, ink: Color) -> void:
 		var foot := Vector2(-C.FRAME-i*C.GAIT_BAR_STEP,C.BAR_TYPE-C.EDGE)
 		line(row,[foot,foot-Vector2.DOWN*(C.BAR_TYPE-C.GAIT_BAR_STEP*(i+1))],ink,C.GAIT_BAR_WIDTH)
 
+func dog_badge(at: Vector2) -> void:
+	var dog := Figure.new(Figure.DOG, C.DOG_INK)
+	add_child(dog)
+	dog.scale = Vector2.ONE * C.FIGURE_BADGE
+	dog.position = at
+
 func signs(size: Vector2, data: Dictionary, stage: int) -> void:
+	Exterior.install(self, stage)
+	var room: Dictionary = C.ROOMS[stage]
+	var accent: Color = room.accent
+	var rail := C.FRAME_INK.lerp(room.floor, C.ROOM_HUD)
+	var rim := C.RULE.lerp(accent, C.ROOM_HUD)
 	var h := C.BAR_TYPE
 	var top := (C.CELL - h) / 2
 	var bottom := size.y - C.CELL + top
 	for y in [0, size.y - C.CELL]:
-		box(Rect2(0, y, size.x, C.CELL), C.FRAME_INK)
+		box(Rect2(0, y, size.x, C.CELL), rail)
 	for y in [C.CELL-C.THIN,size.y-C.CELL]:
-		box(Rect2(0,y,size.x,C.THIN),C.RULE)
+		box(Rect2(0,y,size.x,C.THIN),rim)
+	insignia(stage, C.CENTER, C.ROOM_BADGE)
+	pause_hover = action_plate(C.PAUSE_HIT, C.ROW_FOCUS, C.RULE)
+	for offset in [C.FRAME, C.FRAME * 2]:
+		var p := Vector2(C.PAUSE_HIT.end.x - offset, C.CENTER.y)
+		line(self, [p - Vector2.DOWN * C.FRAME, p + Vector2.DOWN * C.FRAME], C.ACCENT, C.EDGE)
 	var step := (C.STAGE_PAD-C.CELL*2)/C.STAGES
 	for i in C.STAGES:
-		box(Rect2(C.CELL+i*step,C.CELL-C.EDGE,step-C.PROGRESS_GAP,C.EDGE),C.CYAN if i < stage else C.RULE)
+		box(Rect2(C.CELL+i*step,C.CELL-C.EDGE,step-C.PROGRESS_GAP,C.EDGE),accent if i < stage else C.RULE)
 	for x in [C.STAGE_PAD-C.CELL/2,size.x-C.CLOCK_PAD-C.CELL/2]:
 		box(Rect2(x,top,C.THIN,h),C.RULE)
-	Text.write(self, tr("menu.floor") % [stage, C.STAGES], Vector2(C.CELL, top), h, C.CYAN)
+	Text.write(self, tr("menu.floor") % [stage, C.STAGES], Vector2(C.CELL, top), h, accent)
 	Text.write(self, tr(data.name), Vector2(C.STAGE_PAD, top), h, C.PAPER)
 	var badge := Vector2(C.STAGE_PAD, C.CELL + top)
 	var badge_width := Text.width(tr("hud.stand"),h) + C.CELL + C.NOTCH
-	plate(Rect2(C.STAGE_PAD-C.CELL,C.CELL,badge_width,C.CELL),C.HUD_PANEL,C.RULE)
+	plate(Rect2(C.STAGE_PAD-C.CELL,C.CELL,badge_width,C.CELL),rail,rim)
 	posture_label("hud.stand",badge,C.WALK,C.PLAYER)
 	posture_label("hud.crouch",badge,C.CROUCH,C.CYAN)
 	posture_label("hud.run",badge,C.RUN,C.MARK)
@@ -280,6 +341,8 @@ func signs(size: Vector2, data: Dictionary, stage: int) -> void:
 	for guard in data.guards:
 		if guard.dog:
 			info = tr("hud.dog") % C.DOG_HEARING_MULTIPLIER
+			dog_badge(Vector2((size.x - Text.width(info, h)) / 2 - C.FIGURE_BADGE_GAP, C.CENTER.y))
+			break
 	if not info.is_empty():
 		Text.write(self, info, Vector2(size.x / 2, top), h, C.MARK, true)
 	status_back = box(Rect2(size.x / 2, C.CELL, 0, C.CELL), C.HUD_PANEL)
@@ -401,7 +464,7 @@ func hints(size: Vector2, delay_ms: int, settings, device: int) -> void:
 	clock = Text.write(self, time, Vector2(size.x - C.CLOCK_PAD, top), h, C.CYAN, false, C.CLOCK_PAD - C.CELL)
 	keycaps(clock,time,[settings.label("tablet",device)])
 	var button := tr("input.padpause") if device == C.PAD else tr("input.esc")
-	pause_hint = Text.write(self, tr("input.pause") % button, Vector2(size.x - C.CLOCK_PAD - C.HUD_PAUSE_PAD, top), h, C.MUTED)
+	pause_hint = Text.write(self, tr("input.pause") % button, Vector2(size.x - C.CLOCK_PAD - C.HUD_PAUSE_PAD, top), h, C.PAPER, false, C.PAUSE_HIT.size.x - C.FRAME * 4)
 	keycaps(pause_hint,tr("input.pause") % button,[button])
 
 func activate(checkpoint: int) -> void:
@@ -441,6 +504,9 @@ func cone(pivot: Node2D, beam: Polygon2D, pose: Transform2D, angle: float, reach
 		colors.append(Color(Color.WHITE, lerpf(1.0, C.FALLOFF, point.length() / reach)))
 	beam.polygon = vertices
 	beam.vertex_colors = colors
+	var edge: Line2D = beam.get_child(0)
+	edge.points = vertices
+	edge.self_modulate.a = beam.self_modulate.a
 
 func set_posture(pace: float) -> void:
 	set_noise(pace)
@@ -487,6 +553,7 @@ func run_trail(before: Vector2, here: Vector2) -> void:
 		var age := (i + 1) * C.TRAIL_INTERVAL_TICKS
 		if ceili(age) < trail_positions.size():
 			trail[i].position = trail_positions[floori(age)].lerp(trail_positions[ceili(age)], age - floori(age))
+			trail[i].scale.x = player_dot.facing
 			trail[i].show()
 
 func show_player(pose: Transform2D, held: bool, progress: float) -> void:
@@ -497,6 +564,7 @@ func show_player(pose: Transform2D, held: bool, progress: float) -> void:
 	var angle := lerpf(C.LIGHT_ANGLE, C.CROUCH_ANGLE, crouch_mix)
 	var reach := lerpf(C.LIGHT_RANGE, C.CROUCH_RANGE, crouch_mix)
 	light.self_modulate.a = lerpf(1.0, C.CROUCH_LIGHT_ALPHA, crouch_mix)
+	player_dot.pose(pose, runner.position.distance_to(pose.origin), dashed_rim.visible)
 	cone(runner, light, pose, angle, reach)
 	noise_ring.position = pose.origin
 	arrest.visible = held
@@ -505,7 +573,10 @@ func show_player(pose: Transform2D, held: bool, progress: float) -> void:
 		arrest.position = pose.origin
 		arrest.scale = Vector2.ONE * lerpf(C.ARREST_START, C.RING, progress)
 
-func show_guard(id: int, pose: Transform2D, seen: bool, sighted: bool, scan: bool, level: int) -> void:
+func show_guard(id: int, pose: Transform2D, seen: bool, sighted: bool, scan: bool, level: int, calling := false) -> void:
+	if seen:
+		var distance := enemies[id].position.distance_to(pose.origin) if runner and enemies[id].visible else 0.0
+		patrols[id].pose(pose, distance, false, calling and runner != null)
 	enemies[id].visible = seen
 	enemies[id].transform = pose
 	sights[id].visible = sighted
@@ -518,14 +589,70 @@ func show_guard(id: int, pose: Transform2D, seen: bool, sighted: bool, scan: boo
 	if scan and seen and sighted:
 		cone(enemies[id], sights[id], pose, C.VIEW_ANGLE, reach)
 
-func mark(point: Vector2) -> void:
-	if marks.size() >= C.MAX_MARKS:
-		return
-	marks.append(point)
-	var pin := line(self, circle(C.RADIUS * C.POINTER), C.MARK, C.BEVEL, true)
-	pin.position = point
-	for axis in [Vector2.RIGHT, Vector2.DOWN]:
-		line(pin, [-axis * C.RADIUS, axis * C.RADIUS], C.MARK, C.EDGE)
+func mark_at(point: Vector2) -> int:
+	var nearest := -1
+	var distance := C.PIN_HIT
+	for slot in marks:
+		var d := minf(point.distance_to(marks[slot]) * scale.x, (point * scale).distance_to(badges[slot]))
+		if d <= distance:
+			nearest = slot
+			distance = d
+	return nearest
+
+func badge_position(anchor: Vector2) -> Vector2:
+	var margin := Vector2.ONE * C.PIN_HIT
+	var offset := C.PIN_OFFSET
+	if runner:
+		margin.y += C.CELL * 2
+		for icon in landmarks:
+			if anchor.distance_to(icon) <= C.PAD_RADIUS:
+				offset += C.PAD_RADIUS
+				break
+	var best := Vector2.ZERO
+	var clearance := -INF
+	for side in [Vector2.UP, Vector2.DOWN, Vector2.RIGHT, Vector2.LEFT]:
+		var p: Vector2 = (anchor + side * offset).clamp(margin, C.SCREEN * scale - margin)
+		var gap := p.distance_to(anchor)
+		for icon in landmarks:
+			gap = minf(gap, p.distance_to(icon) - C.PAD_RADIUS)
+		# 仅在落笔时避开平板已经画出的历史影像。实况路标不查询守卫位置。
+		if scale.x == C.TABLET_SCALE:
+			for enemy in enemies:
+				if enemy.visible:
+					gap = minf(gap, p.distance_to(enemy.position * scale))
+		for other in badges.values():
+			gap = minf(gap, p.distance_to(other))
+		for point in marks.values():
+			gap = minf(gap, p.distance_to(point * scale))
+		if gap > clearance:
+			best = p
+			clearance = gap
+	return best
+
+func show_marks(points: Dictionary[int, Vector2], hot := -1) -> void:
+	if points != marks:
+		marks = points
+		badges.clear()
+	for child in mark_layer.get_children():
+		child.free()
+	for slot in marks:
+		var anchor := marks[slot] * scale
+		var ink := C.PULSE if slot == hot else C.PIN_INK
+		if not badges.has(slot):
+			badges[slot] = badge_position(anchor)
+		var center := badges[slot]
+		var start := anchor.move_toward(center, C.PIN_RADIUS)
+		line(mark_layer, [start, center], C.FRAME_INK, C.BEVEL)
+		line(mark_layer, [start, center], ink, C.EDGE)
+		line(mark_layer, circle(C.PIN_RADIUS), C.FRAME_INK, C.BEVEL, true).position = anchor
+		line(mark_layer, circle(C.PIN_RADIUS), ink, C.EDGE, true).position = anchor
+		var badge := Polygon2D.new()
+		badge.position = center
+		badge.polygon = PackedVector2Array(C.PIN_BADGE)
+		badge.color = ink
+		mark_layer.add_child(badge)
+		line(badge, badge.polygon, C.FRAME_INK, C.EDGE, true)
+		Text.write(badge, C.PIN_NAMES[slot], Vector2.UP * C.PIN_TYPE / 2, C.PIN_TYPE, C.FRAME_INK, true, INF, C.HEAD_PEN)
 
 func archive_icon(at: Vector2) -> Node2D:
 	var icon := Node2D.new()
@@ -533,6 +660,8 @@ func archive_icon(at: Vector2) -> Node2D:
 	icon.position = at
 	var r := C.ARCHIVE_RADIUS
 	glow(icon, Vector2.ZERO, C.CELL, Color(C.ARCHIVE_INK, C.WASH_ALPHA))
-	line(icon, [Vector2.UP * r, Vector2.RIGHT * r, Vector2.DOWN * r, Vector2.LEFT * r], C.ARCHIVE_INK, C.EDGE, true)
+	var outline := PackedVector2Array([Vector2.UP * r, Vector2.RIGHT * r, Vector2.DOWN * r, Vector2.LEFT * r])
+	line(icon, outline, C.FRAME_INK, C.BEVEL, true)
+	line(icon, outline, C.ARCHIVE_INK, C.EDGE, true)
 	line(icon, [Vector2.LEFT * C.BEVEL, Vector2.RIGHT * C.BEVEL], C.PAPER, C.EDGE)
 	return icon

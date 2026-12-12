@@ -5,11 +5,13 @@ const C := preload("res://scripts/config.gd")
 var hand: Node2D
 var scarf: Polygon2D
 var cover: bool
+var bounds: Rect2
 
 func _init(is_home: bool) -> void:
 	cover = is_home
 
 func _ready() -> void:
+	get_viewport().size_changed.connect(queue_redraw)
 	if not cover:
 		set_process(false)
 		return
@@ -51,10 +53,11 @@ func wash(area: Rect2, a: Color, b: Color, vertical := true) -> void:
 		PackedColorArray([a,a,b,b] if vertical else [a,b,b,a]))
 
 func sky(rng: RandomNumberGenerator) -> void:
-	wash(Rect2(0,0,1280,374), C.SKY_TOP, C.SKY_MIDDLE)
-	wash(Rect2(0,374,1280,330), C.SKY_MIDDLE, C.SKY_HORIZON)
+	draw_rect(bounds, C.SKY_TOP)
+	wash(Rect2(bounds.position.x,0,bounds.size.x,374), C.SKY_TOP, C.SKY_MIDDLE)
+	wash(Rect2(bounds.position.x,374,bounds.size.x,330), C.SKY_MIDDLE, C.SKY_HORIZON)
 	for i in 145:
-		var star := Vector2(rng.randf_range(380,1280), rng.randf_range(0,415))
+		var star := Vector2(rng.randf_range(380,bounds.end.x), rng.randf_range(bounds.position.y,415))
 		draw_circle(star, rng.randf_range(0.4,1.4), Color(C.PAPER, rng.randf_range(0.12,0.6)))
 	if not cover:
 		return
@@ -86,13 +89,13 @@ func sky(rng: RandomNumberGenerator) -> void:
 
 func city(rng: RandomNumberGenerator) -> void:
 	for layer in C.SKY_LAYERS:
-		var x := 300
+		var x := 300 if bounds.position.x == 0 else int(bounds.position.x) - int(C.CELL)
 		var ink: Color = layer[4]
-		while x < C.SCREEN.x:
+		while x < bounds.end.x:
 			var w := rng.randi_range(layer[2],layer[3])
 			var y: int = layer[0] - rng.randi_range(0,layer[1])
-			draw_rect(Rect2(x,y,w,C.SCREEN.y-y),ink)
-			draw_rect(Rect2(x,y,w/5,C.SCREEN.y-y),ink.lightened(0.045))
+			draw_rect(Rect2(x,y,w,bounds.end.y-y),ink)
+			draw_rect(Rect2(x,y,w/5,bounds.end.y-y),ink.lightened(0.045))
 			draw_rect(Rect2(x+w/4,y-w/5,w/2,w/5),ink)
 			if rng.randf() < 0.48:
 				var tip := Vector2(x+w/2,y-rng.randi_range(28,85))
@@ -121,13 +124,15 @@ func city(rng: RandomNumberGenerator) -> void:
 		draw_line(path[0],Vector2(314,303+cable*56),C.OUTLINE,2,true)
 
 func rooftop() -> void:
-	shape(C.OUTLINE,[776,722,1280,666,1280,960,796,960,796,765,776,764])
-	shape(C.FOLD,[776,722,1034,689,1280,665,1280,714,776,749])
-	shape(C.JACKET,[776,749,1280,714,1280,732,776,764])
+	var end := bounds.end
+	var rise := (end.x - C.SCREEN.x) * C.ROOF_SLOPE
+	shape(C.OUTLINE,[776,722,end.x,666-rise,end.x,end.y,796,end.y,796,765,776,764])
+	shape(C.FOLD,[776,722,1034,689,end.x,665-rise,end.x,714-rise,776,749])
+	shape(C.JACKET,[776,749,end.x,714-rise,end.x,732-rise,776,764])
 	shape(C.ROOF_LIP,[776,722,1034,689,1136,682,817,721])
-	shape(C.RIDGE,[776,749,1280,714,1280,716,776,752])
-	for x in range(820,1280,83):
-		draw_line(Vector2(x,770), Vector2(x,960),C.JACKET,3)
+	shape(C.RIDGE,[776,749,end.x,714-rise,end.x,716-rise,776,752])
+	for x in range(820,int(end.x),83):
+		draw_line(Vector2(x,770), Vector2(x,end.y),C.JACKET,3)
 	for i in 3:
 		draw_line(Vector2(734,839+i*14),Vector2(1024,803+i*14),C.OUTLINE,8,true)
 	shape(C.OUTLINE,[821,728,982,705,1252,709,1024,721,894,732])
@@ -186,6 +191,7 @@ func figure() -> void:
 	shape(C.SKY_TOP,[888,419,914,427,908,444,882,434])
 
 func _draw() -> void:
+	bounds = Rect2(-get_viewport().global_canvas_transform.origin, get_viewport_rect().size)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = C.SKY_SEED
 	sky(rng)
@@ -193,8 +199,14 @@ func _draw() -> void:
 	if cover:
 		rooftop()
 		figure()
-	draw_rect(Rect2(0,0,375,C.SCREEN.y),C.SKY_SHADE)
-	wash(Rect2(375,0,410,C.SCREEN.y),C.SKY_SHADE,Color(C.SKY_SHADE,0.0),false)
-	wash(Rect2(0,710,1280,250),Color(C.SKY_SHADE,0.0),C.SKY_SHADE)
-	wash(Rect2(0,0,1280,135),C.SKY_SHADE,Color(C.SKY_SHADE,0.0))
+	var shade := C.SKY_SHADE
+	if bounds.position.x < 0:
+		shade.a = C.TITLE_SHADE
+		wash(Rect2(bounds.position, Vector2(-bounds.position.x,bounds.size.y)), Color(shade,C.SIDE_SHADE), shade, false)
+	draw_rect(Rect2(0,bounds.position.y,375,bounds.size.y),shade)
+	wash(Rect2(375,bounds.position.y,410,bounds.size.y),shade,Color(shade,0.0),false)
+	wash(Rect2(bounds.position.x,710,bounds.size.x,bounds.end.y-710),Color(C.SKY_SHADE,0.0),C.SKY_SHADE)
+	wash(Rect2(bounds.position.x,bounds.position.y,bounds.size.x,135-bounds.position.y),C.SKY_SHADE,Color(C.SKY_SHADE,0.0))
+	if not cover:
+		draw_rect(bounds, C.VEIL)
 

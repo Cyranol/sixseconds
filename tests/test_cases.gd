@@ -8,6 +8,49 @@ const Replay := preload("res://scripts/replay.gd")
 const Game := preload("res://scripts/main.gd")
 const Guard := preload("res://scripts/guard.gd")
 
+class Campaign extends "res://scripts/progress.gd":
+	func _init() -> void:
+		super(true)
+		practice = false
+
+	func save() -> void:
+		remember(checkpoint, carrying)
+
+func test_unlock_only_on_clear() -> bool:
+	var run := Campaign.new()
+	if run.select(2) or run.restore(2, 0) or not run.select(1):
+		return false
+	for number in range(1, C.STAGES + 1):
+		if run.stage != number or run.unlocked != number:
+			return false
+		run.next_stage()
+	if run.stage != 1 or run.cleared.size() != C.STAGES:
+		return false
+	run.next_stage()
+	return run.unlocked == C.STAGES and run.can_play(1) and run.cleared.size() == C.STAGES
+
+func test_checkpoint_slots() -> bool:
+	var run := Campaign.new()
+	run.select(1)
+	run.reach(2, true)
+	if run.restore(1, 1):
+		return false
+	run.reach(1)
+	if run.checkpoint != 2 or not run.carrying:
+		return false
+	run.next_stage()
+	if not run.restore(1, 1) or run.carrying or run.unlocked != 2:
+		return false
+	return run.restore(1, 2) and run.carrying and run.has_slot(2, 0)
+
+func test_practice_is_temporary() -> bool:
+	var run := Game.Progress.new(true)
+	if not run.select(C.STAGES):
+		return false
+	run.reach(C.CHECKPOINTS)
+	run.next_stage()
+	return run.slots.is_empty() and run.cleared.is_empty() and run.unlocked == C.FIRST_STAGE
+
 func _pose(tick: int) -> Transform2D:
 	return Transform2D(float(tick), Vector2(tick + 1, -tick))
 

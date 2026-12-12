@@ -3,23 +3,28 @@ extends "res://scripts/view.gd"
 const Skyline := preload("res://scripts/skyline.gd")
 var actions: Array[String] = []
 var areas: Array[Rect2] = []
+var load_spots: Dictionary[int, Vector2] = {}
 var focus: int
 
 func label(content: String, at: Vector2, h := C.BODY, ink := C.PAPER, centered := false, limit := INF) -> void:
 	Text.write(self, content, at, h, ink, centered, limit)
 
+func pause_backdrop() -> void:
+	var area := Rect2(-get_viewport().global_canvas_transform.origin, get_viewport_rect().size)
+	draw_rect(area, C.OVERLAY)
+	draw_rect(Rect2(area.position, Vector2(area.size.x, C.HEAD_POS.y - C.SMALL - area.position.y)), C.SKY_SHADE)
+	var y := C.FOOT_Y - C.SMALL
+	draw_rect(Rect2(area.position.x, y, area.size.x, area.end.y - y), C.SKY_SHADE)
+
 func frame(page: String, selected: int, device: int, listening: bool) -> void:
 	focus = selected
 	if page == "pause":
-		box(Rect2(Vector2.ZERO, C.SCREEN), C.OVERLAY)
-		box(Rect2(0,0,C.SCREEN.x,C.HEAD_POS.y-C.SMALL),C.SKY_SHADE)
-		box(Rect2(0,C.FOOT_Y-C.SMALL,C.SCREEN.x,C.SCREEN.y-C.FOOT_Y+C.SMALL),C.SKY_SHADE)
+		draw.connect(pause_backdrop)
+		get_viewport().size_changed.connect(queue_redraw)
 		plate(C.PAUSE_BOX, C.TILE, C.RULE)
 		corners(C.PAUSE_BOX.grow(C.BEVEL), C.PULSE)
 	else:
 		add_child(Skyline.new(page == "home"))
-		if page != "home":
-			box(Rect2(Vector2.ZERO,C.SCREEN), C.VEIL)
 	var start := C.LOGO_POS
 	for i in C.BRAND_BARS:
 		var p := start + Vector2.RIGHT * C.BRAND_STEP * i
@@ -47,6 +52,9 @@ func icon(action: String, at: Vector2, ink: Color) -> void:
 	var r := C.ICON_SIZE
 	var pen := C.BUTTON_ICON_WIDTH
 	match action:
+		"saves":
+			line(mark,[Vector2(-r,-r), Vector2(r,-r), Vector2(r,r), Vector2(0,r/2), Vector2(-r,r)],ink,pen,true)
+			line(mark,[Vector2(-r/2,-r/2),Vector2(r/2,-r/2)],ink,pen)
 		"stages":
 			for i in [-1,0,1]:
 				line(mark,[Vector2(-r,i*r/2), Vector2(0,r/2+i*r/2), Vector2(r,i*r/2)],ink,pen)
@@ -70,16 +78,27 @@ func icon(action: String, at: Vector2, ink: Color) -> void:
 		_:
 			line(mark,[Vector2(-C.FRAME,-r),Vector2(r,0),Vector2(-C.FRAME,r)],ink,pen,true)
 
-func row(action: String, caption: String, rect: Rect2, primary := false) -> void:
+func row(action: String, caption: String, rect: Rect2, primary := false, locked := false) -> void:
 	var active := actions.size() == focus
+	var level := action in ["level", "restore"]
+	var accent: Color = C.ROOMS[actions.size()+C.FIRST_STAGE].accent if level else C.ACCENT
 	areas.append(rect)
 	actions.append(action)
-	var ink := C.MENU_BG if active and primary else (C.ACCENT if active else C.PAPER)
+	var ink := C.MENU_BG if active and primary else (accent if active else C.PAPER)
 	var fill := (C.PULSE if primary else C.ROW_FOCUS) if active else C.ROW_BG
-	var rim := (C.SUN_HIGH if primary else C.ACCENT) if active else C.KEYLINE
+	if locked:
+		fill = C.ROW_BG if active else C.LOCK_BG
+		ink = C.PAPER if active else C.LOCK_INK
+		accent = C.PULSE if active else C.LOCK_INK
+	elif level and active:
+		fill = C.ROW_BG.lerp(accent, C.ROOM_FOCUS)
+	var rim := (C.SUN_HIGH if primary else accent) if active else C.KEYLINE
 	var start := rect.position
 	var y := rect.get_center().y
-	if primary:
+	if action == "back":
+		action_plate(rect, fill, rim)
+		icon(action, Vector2(rect.end.x - C.SUBTITLE, y), ink if active else C.SOFT_INK)
+	elif primary:
 		plate(rect,fill,rim)
 		icon(action,Vector2(start.x+C.SUBTITLE,y),ink if active else C.SOFT_INK)
 		if active:
@@ -92,8 +111,8 @@ func row(action: String, caption: String, rect: Rect2, primary := false) -> void
 		box(rect,fill)
 		box(Rect2(start,Vector2(rect.size.x,C.THIN)),rim)
 		if active:
-			box(Rect2(start,Vector2(C.BEVEL,rect.size.y)),C.ACCENT)
-	var offset := C.BUTTON_INSET if primary else C.CELL
+			box(Rect2(start,Vector2(C.BEVEL,rect.size.y)),accent)
+	var offset := C.BUTTON_INSET if primary and action != "back" else C.CELL
 	label(caption,Vector2(start.x+offset,y-C.BODY/2),C.BODY,ink)
 
 func buttons(origin: Vector2, commands: Array) -> void:
@@ -116,7 +135,7 @@ func dial(center: Vector2, radius: float, fraction: float) -> void:
 		var b := a-dir*(C.DIAL_TICK if major else C.BEVEL)
 		line(self,[a,b],C.SOFT_INK if major else C.RULE,C.EDGE if major else C.THIN)
 
-func home(progress) -> void:
+func home(progress, stage_name: String) -> void:
 	var title := Text.write(self,tr("title.name"),C.HOME_POS,C.HOME_TYPE,C.PAPER,false,INF,C.TITLE_PEN)
 	title.skew = C.TITLE_SHEAR
 	var solo := tr("title.solo")
@@ -124,48 +143,170 @@ func home(progress) -> void:
 	var rule_x := C.SOLO_POS.x+Text.width(solo,C.SUBTITLE)+C.SMALL
 	box(Rect2(rule_x,C.SOLO_POS.y+C.SUBTITLE/2,C.NAV_WIDTH+C.MARGIN-rule_x,C.THIN),C.RULE)
 	label(tr("title.hint"), C.HOME_HINT, C.HINT_TYPE, C.SOFT_INK)
-	var saved := FileAccess.file_exists(C.SAVE)
-	var items := ["continue" if saved else "start", "stages", "settings"]
+	var saved: bool = progress.has_slot(progress.stage, progress.checkpoint)
+	var items := ["continue" if saved else "start", "saves", "stages", "settings"]
 	if not OS.has_feature("web"):
 		items.append("exit")
-	buttons(C.HOME_ROW, items)
-	if saved:
-		var info := tr("menu.floor") % [progress.stage, C.STAGES] + "    " + tr("menu.saved") % [progress.checkpoint, C.CHECKPOINTS]
-		label(info, C.HOME_STATUS, C.SMALL, C.MUTED)
+	for i in items.size():
+		var pt := C.HOME_ROW + Vector2.DOWN * C.HOME_STEP * i
+		row(items[i], tr("menu." + items[i]), Rect2(pt, Vector2(C.NAV_WIDTH, C.HOME_HEIGHT)), true)
+	if not progress.save_error.is_empty():
+		label(tr(progress.save_error), C.HOME_STATUS, C.SMALL, C.ENEMY)
+	elif saved:
+		var info := tr("menu.level") % [progress.stage, stage_name] + "   /   " + point_name(progress.checkpoint)
+		label(info, C.HOME_STATUS, C.SMALL, C.ACCENT)
+	else:
+		label(tr("menu.empty"), C.HOME_STATUS, C.SMALL, C.MUTED)
 
-func stages(maps: Array, archives: Array) -> void:
+func point_name(point: int) -> String:
+	return tr("menu.spawn") if point == 0 else tr("menu.point") % point
+
+func slot_rect(cell: Rect2, point: int) -> Rect2:
+	var x := cell.end.x - C.SLOT_INSET - C.SLOT_WIDTH - (C.CHECKPOINTS - point) * (C.SLOT_WIDTH + C.SLOT_GAP)
+	return Rect2(x, cell.position.y + C.SLOT_INSET, C.SLOT_WIDTH, cell.size.y - C.SLOT_INSET * 2)
+
+func saved_points(cell: Rect2, number: int, progress, selected: int) -> void:
+	for p in C.CHECKPOINTS + 1:
+		var area := slot_rect(cell, p)
+		var exists: bool = progress.has_slot(number, p)
+		var ink := C.ACCENT if exists else C.LOCK_INK
+		var active := p == selected
+		if exists:
+			action_plate(area, ink if active else C.FRAME_INK, ink)
+		else:
+			plate(area, C.FRAME_INK, ink if active else C.RULE, C.BEVEL)
+		var caption := tr("menu.spawn") if p == 0 else str(p)
+		label(caption, area.get_center() - Vector2.DOWN * C.SMALL / 2, C.SMALL, C.FRAME_INK if active and exists else ink, true)
+		if exists and number == progress.stage and p == progress.checkpoint:
+			box(Rect2(area.position.x, area.end.y + C.EDGE, area.size.x, C.EDGE), C.PULSE)
+
+func lock(at: Vector2, ink: Color) -> void:
+	var r := C.LOCK_SIZE
+	var arc := line(self, circle(r - C.EDGE).slice(C.SEGMENTS / 2), ink, C.EDGE)
+	arc.position = at - Vector2.DOWN * C.BEVEL
+	box(Rect2(at - Vector2(r, C.BEVEL), Vector2(r * 2, C.ICON_SIZE)), ink)
+	box(Rect2(at - Vector2.RIGHT * C.THIN, Vector2(C.EDGE, C.BEVEL)), C.FRAME_INK)
+
+func stages(maps: Array, progress, page: String, point: int) -> void:
+	var trial := page == "practice"
+	var loading := page == "saves"
+	var caption := tr("menu.trial") if trial else tr("menu.available") % [progress.unlocked, C.STAGES]
+	label(caption, C.COUNTER_POS, C.SMALL, C.PULSE if trial else C.ACCENT)
 	var step := minf(C.LIST_STEP, (C.FOOT_Y - C.SMALL - C.NAV_HEIGHT - C.LIST_POS.y) / maps.size())
 	for i in maps.size():
+		var number := i + C.FIRST_STAGE
 		var pt := C.LIST_POS + Vector2.DOWN * step * i
 		var cell := Rect2(pt, Vector2(C.LIST_WIDTH, minf(step - C.BEVEL, C.LIST_HEIGHT)))
-		row("level", tr("menu.level") % [i + C.FIRST_STAGE, tr(maps[i].name)], cell)
-		if i + C.FIRST_STAGE in archives:
-			archive_icon(Vector2(cell.end.x - C.CELL * 2, cell.get_center().y))
+		var locked: bool = not trial and not progress.can_play(number)
+		row("restore" if loading else "level", tr("menu.level") % [number, tr(maps[i].name)], cell, false, locked)
+		insignia(number, Vector2(pt.x + C.ROOM_LIST_X, cell.get_center().y), C.ROOM_LIST_BADGE)
 		var notch := Vector2(cell.end.x-C.CELL, cell.get_center().y)
-		if focus == i:
-			line(self,[notch-Vector2.ONE*C.BEVEL,notch,notch+Vector2(-1,1)*C.BEVEL],C.ACCENT,C.EDGE)
+		if locked:
+			lock(notch, C.PULSE if focus == i else C.LOCK_INK)
+		elif loading:
+			saved_points(cell, number, progress, point if focus == i else -1)
+		elif not trial and number in progress.cleared:
+			label(tr("menu.cleared_level"), notch - Vector2(C.CELL * 2, C.SMALL / 2), C.SMALL, C.ACCENT, true)
+			line(self, [notch-Vector2.RIGHT*C.FRAME, notch+Vector2(-C.EDGE,C.BEVEL), notch+Vector2(C.FRAME,-C.ARROW_SIZE)], C.ACCENT, C.EDGE)
 		else:
-			box(Rect2(notch-Vector2.RIGHT*C.FRAME,Vector2(C.FRAME,C.THIN)),C.RULE)
-	buttons(C.LIST_POS + Vector2.DOWN * step * maps.size(), ["back"])
-	var data: Dictionary = maps[mini(focus, maps.size() - 1)]
-	plate(C.PREVIEW,C.TILE,C.RULE)
+			line(self,[notch-Vector2.ONE*C.BEVEL,notch,notch+Vector2(-1,1)*C.BEVEL],C.ROOMS[number].accent,C.EDGE)
+		if not loading and not trial and number in progress.archives:
+			archive_icon(notch - Vector2.RIGHT * C.CELL * 4)
+	var bottom := C.LIST_POS + Vector2.DOWN * step * maps.size()
+	buttons(bottom, ["back"])
+	if page == "stages" and OS.is_debug_build():
+		var trial_box := Rect2(C.PREVIEW.end.x - C.PRACTICE_WIDTH, bottom.y, C.PRACTICE_WIDTH, C.NAV_HEIGHT)
+		row("practice", tr("menu.practice"), trial_box)
+	var index: int = focus if focus < maps.size() else progress.stage - C.FIRST_STAGE
+	var data: Dictionary = maps[index]
+	var stage := index + C.FIRST_STAGE
+	var locked: bool = not trial and not progress.can_play(stage)
+	var saved: bool = loading and progress.has_slot(stage, point)
+	var tip := tr("menu.fresh")
+	if locked:
+		tip = tr("menu.locked") % (stage - 1)
+	elif loading:
+		tip = tr("menu.auto") if progress.slots.is_empty() else tr("menu.missing")
+		if saved:
+			tip = tr("menu.load")
+	label(tip, C.STAGE_FOOT, C.SMALL, C.PULSE if locked or trial else C.SOFT_INK)
+	var accent: Color = C.ROOMS[stage].accent
+	plate(C.PREVIEW,C.TILE,C.RULE.lerp(accent,C.ROOM_TRIM))
 	var base := C.PREVIEW.position + C.PREVIEW_PAD
-	label(tr(data.name), C.PREVIEW.position + Vector2.ONE * C.CELL, C.BODY, C.ACCENT)
+	label(tr(data.name), C.PREVIEW.position + Vector2.ONE * C.CELL, C.BODY, accent)
+	insignia(stage,Vector2(C.PREVIEW.end.x,C.PREVIEW.position.y)+C.ROOM_PREVIEW_INSET*Vector2(-1,1),C.ROOM_PREVIEW_BADGE)
 	var map := Rect2(base, C.SCREEN * C.PREVIEW_SCALE)
-	box(map,C.PANEL)
-	glow(self,map.get_center(),map.size.y/2,C.FLOOR_GLOW)
-	corners(map.grow(C.BEVEL),C.ACCENT)
+	var clip := box(map,C.PANEL)
+	clip.clip_contents = true
+	var walls: Array[Rect2] = []
 	for w in data.walls:
-		var rect := Nav.area(w)
-		plan_wall(Rect2(base + rect.position * C.PREVIEW_SCALE, rect.size * C.PREVIEW_SCALE))
-	for p in [data.spawn, data.goal]:
-		var at := base + Nav.center(Vector2i(p.x, p.y)) * C.PREVIEW_SCALE
-		var ink := C.ACCENT if p == data.spawn else C.PULSE
-		glow(self,at,C.CELL,Color(ink,C.WASH_ALPHA))
-		line(self,circle(C.FRAME),ink,C.THIN,true).position = at
-		line(self,circle(C.BEVEL/2),ink,C.BEVEL,true).position = at
+		walls.append(Nav.area(w))
+	var deck := Deck.new(C.SCREEN, walls, stage)
+	clip.add_child(deck)
+	deck.scale = Vector2.ONE * C.PREVIEW_SCALE
+	corners(map.grow(C.BEVEL),accent)
+	var start := base + Nav.center(Vector2i(data.spawn.x, data.spawn.y)) * C.PREVIEW_SCALE
+	if loading and not locked and focus < maps.size():
+		for p in data.checkpoints.size() + 1:
+			var cell := Vector2i(data.spawn.x, data.spawn.y)
+			if p:
+				var xy: Array = data.checkpoints[p - 1]
+				cell = Vector2i(xy[0], xy[1])
+			var at := base + Nav.center(cell) * C.PREVIEW_SCALE
+			if progress.has_slot(stage, p):
+				load_spots[p] = at
+			if saved and point == p:
+				start = at
+				continue
+			if p == 0:
+				if load_spots.has(p):
+					corners(Rect2(at - C.CENTER, C.CENTER * 2), C.ACCENT, C.BEVEL)
+				continue
+			var ink := C.MARK if load_spots.has(p) else C.LOCK_INK
+			glow(self, at, C.CELL, C.FRAME_INK)
+			line(self, circle(C.ICON_SIZE), ink, C.EDGE, true).position = at
+			label(str(p), at - Vector2.DOWN * C.SMALL / 2, C.SMALL, ink, true)
+		if saved:
+			line(self, circle(C.PREVIEW_PIN), C.ACCENT, C.EDGE, true).position = start
+	var exit := base + Nav.center(Vector2i(data.goal.x, data.goal.y)) * C.PREVIEW_SCALE
+	if not loading or saved:
+		glow(self, start, C.CELL, Color(C.PLAYER, C.WASH_ALPHA))
+		var figure := Figure.new(Figure.RUNNER, C.PLAYER)
+		add_child(figure)
+		figure.position = start
+		figure.facing = -1.0 if exit.x < start.x else 1.0
+		figure.scale = Vector2.ONE * C.FIGURE_BADGE
+	glow(self, exit, C.CELL, Color(C.EXIT_INK, C.WASH_ALPHA))
+	corners(Rect2(exit - C.CENTER, C.CENTER * 2), C.EXIT_INK, C.BRACKET_SIZE)
+	arrow(exit, C.ICON_SIZE * C.EXIT_ARROW)
+	if locked:
+		box(map, C.VEIL)
+		lock(map.get_center(), C.PAPER)
+	if loading and not locked:
+		label(point_name(point) if saved else tr("menu.empty"), C.PREVIEW_STATS, C.BODY, C.ACCENT if saved else C.MUTED)
+		if saved and stage == progress.stage and point == progress.checkpoint:
+			label(tr("menu.current"), C.PREVIEW_STATS + Vector2.RIGHT * C.BIND_GAP, C.BODY, C.PULSE)
+		return
 	label(tr("menu.info") % (data.delay_ms / C.MS_PER_SECOND), C.PREVIEW_STATS, C.BODY, C.PULSE)
-	label(tr("menu.count") % data.guards.size(), C.PREVIEW_STATS + Vector2.RIGHT * C.BIND_GAP, C.BODY)
+	var dogs := 0
+	for guard in data.guards:
+		if guard.dog:
+			dogs += 1
+	var at := C.PREVIEW_STATS + Vector2.RIGHT * C.BIND_GAP
+	var count := tr("menu.count") % (data.guards.size() - dogs)
+	label(count, at, C.BODY)
+	if dogs:
+		at.x += Text.width(count, C.BODY) + C.CELL
+		dog_badge(at + Vector2.DOWN * C.BODY / 2)
+		label(tr("menu.dogs") % dogs, at + Vector2.RIGHT * C.FIGURE_BADGE_GAP, C.BODY, C.DOG_INK)
+
+func unlock_status(stage: int, progress, maps: Array) -> void:
+	var caption := tr("menu.trial")
+	if not progress.save_error.is_empty():
+		caption = tr(progress.save_error)
+	elif not progress.practice:
+		caption = tr("menu.all_clear") if stage == C.STAGES else tr("menu.unlock") % [stage + 1, tr(maps[stage].name)]
+	label(caption, C.UNLOCK_POS, C.SMALL, C.PULSE)
 
 func options(settings) -> void:
 	for action in C.OPTION_ROWS:
@@ -195,10 +336,9 @@ func options(settings) -> void:
 				box(Rect2(p, Vector2(C.STRIP_GAP, C.TRACK_HEIGHT)), C.MENU_BG)
 			box(Rect2(C.TRACK_X + span - C.BEVEL, y - C.RADIUS, C.FRAME, C.RADIUS * 2), C.PAPER)
 			label(tr("menu.value") % value, Vector2(C.VALUE_X, y - C.BODY / 2), C.BODY, C.PAPER, true)
-		else:
+		elif action == "bind":
 			var tip := Vector2(C.VALUE_X,y)
-			var d := C.ARROW_SIZE if action == "bind" else -C.ARROW_SIZE
-			line(self, [tip-Vector2(d,C.ARROW_SIZE),tip,tip+Vector2(-d,C.ARROW_SIZE)],C.SOFT_INK,C.EDGE)
+			line(self, [tip-Vector2.ONE*C.ARROW_SIZE,tip,tip+Vector2(-1,1)*C.ARROW_SIZE],C.SOFT_INK,C.EDGE)
 	label(tr("menu.help"), C.HELP_POS, C.SMALL, C.MUTED)
 
 func bindings(settings, slot: int, listening: bool) -> void:
@@ -218,7 +358,8 @@ func bindings(settings, slot: int, listening: bool) -> void:
 			label(caption, Vector2(x, pt.y + (C.BIND_HEIGHT - C.BAR_TYPE) / 2), C.BAR_TYPE, C.MENU_BG if selected else C.PAPER, true, C.BIND_WIDTH - C.CELL)
 	for command in ["reset", "back"]:
 		var pt := C.BIND_POS + Vector2.DOWN * actions.size() * C.BIND_STEP
-		row(command, tr("menu." + command), Rect2(pt, Vector2(C.SETTINGS_WIDTH, C.BIND_HEIGHT)))
+		var caption := tr("menu.cancel_key") if listening and command == "back" else tr("menu." + command)
+		row(command, caption, Rect2(pt, Vector2(C.SETTINGS_WIDTH, C.BIND_HEIGHT)))
 	label(tr("menu.swap"), Vector2(C.BIND_POS.x, C.BIND_FOOT), C.SMALL, C.MUTED)
 
 func result(stage: int, replay, stage_name: String, collected: int) -> void:

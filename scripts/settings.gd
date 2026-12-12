@@ -103,6 +103,10 @@ func label(action: String, device: int) -> String:
 		var key := "pad.%d" % code
 		return tr(key) if tr(key) != key else tr("input.button") % code
 	if code < 0:
+		if code == -MOUSE_BUTTON_LEFT:
+			return tr("input.left_click")
+		if code == -MOUSE_BUTTON_RIGHT:
+			return tr("input.right_click")
 		return tr("input.mouse") % -code
 	var caption := OS.get_keycode_string(code).to_upper()
 	return caption if caption.is_valid_ascii_identifier() or caption.is_valid_int() else tr("input.key") % code

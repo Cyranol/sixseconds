@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const C := preload("res://scripts/config.gd")
 const View := preload("res://scripts/view.gd")
+const Figure := preload("res://scripts/figure.gd")
 const Skyline := preload("res://scripts/skyline.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Replay := preload("res://scripts/replay.gd")
@@ -18,9 +19,8 @@ var score: String
 var cursor: ColorRect
 var info: View
 var decoy: Line2D
-var player: Line2D
+var player: Figure
 var memory: Line2D
-var pins: Array[Line2D] = []
 var blackout: ColorRect
 var clock := 0.0
 var index := -1
@@ -33,7 +33,6 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 	guards = units
 	add_child(board)
 	board.add_child(Skyline.new(false))
-	board.box(Rect2(Vector2.ZERO, C.SCREEN), C.VEIL)
 	Text.write(board, tr("replay.title"), C.TITLE_POS, C.TITLE_SIZE, C.PAPER, false, INF, C.HEAD_PEN)
 	score = tr("replay.score") % [replay.correct, replay.total]
 	var width := Text.width(score, C.BODY)
@@ -45,11 +44,9 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 		decoy = live.line(live, live.circle(C.DECOY_RING), C.PULSE, C.REPLAY_PEN, true)
 		decoy.position = replay.lure.point
 	memory = live.line(live, live.circle(C.REPLAY_PIN), C.FEED, C.REPLAY_PEN, true)
-	player = live.line(live, live.circle(C.RADIUS), C.PLAYER_TRACK, C.EVENT_RADIUS, true)
-	for pin in replay.pins:
-		var dot := history.line(history, history.circle(C.REPLAY_PIN), C.MARK, C.REPLAY_PEN, true)
-		dot.position = pin.point
-		pins.append(dot)
+	player = Figure.new(Figure.RUNNER, C.PLAYER_TRACK)
+	player.scale = Vector2.ONE * C.DOT_SCALE
+	live.add_child(player)
 	blackout = history.box(Rect2(Vector2.ZERO, C.SCREEN), Color.BLACK)
 	board.box(C.SCRUB, C.RULE)
 	var last_view := false
@@ -74,11 +71,11 @@ func present(record: Replay, id: int, nav: Nav, units: Array, delay_ms: int, ret
 	var middle := C.SCREEN.x / 2
 	Text.write(board, summary, Vector2(middle, C.SUMMARY_Y), C.SUMMARY_SIZE, C.PAPER, true, C.SCRUB.size.x, C.HEAD_PEN)
 	Text.write(board, tr("replay.pad" if device == C.PAD else "replay.keys"), C.PLAY_KEYS, C.SMALL, C.SOFT_INK)
-	var key := Vector2(middle, C.RESTART_Y)
-	board.plate(Rect2(key - C.KEY_BOX / 2, C.KEY_BOX), C.PULSE, C.SUN_HIGH)
-	Text.write(board, tr("replay.retry") % retry, key - Vector2.DOWN * C.LABEL_SIZE / 2, C.LABEL_SIZE, C.FRAME_INK, true, C.KEY_BOX.x - C.CELL)
+	board.action_plate(C.RETRY_HIT, C.PULSE, C.SUN_HIGH)
+	Text.write(board, tr("replay.retry") % retry, C.RETRY_HIT.get_center() - Vector2.DOWN * C.LABEL_SIZE / 2, C.LABEL_SIZE, C.FRAME_INK, true, C.KEY_BOX.x - C.CELL)
 	var back := tr("input.padpause") if device == C.PAD else tr("input.esc")
-	Text.write(board, tr("replay.back") % back, Vector2(C.SCRUB.end.x - C.CLOCK_PAD, C.PLAY_KEYS.y), C.BAR_TYPE, C.MUTED)
+	board.action_plate(C.REPLAY_HOME_HIT, C.TILE, C.ACCENT)
+	Text.write(board, tr("replay.back") % back, C.REPLAY_HOME_HIT.get_center() - Vector2.DOWN * C.BAR_TYPE / 2, C.BAR_TYPE, C.PAPER, true, C.REPLAY_HOME_HIT.size.x - C.CELL)
 	clock = maxf(replay.frames.front().tick, replay.ticks - C.PLAY_SECONDS * C.HZ)
 	refresh()
 
@@ -142,14 +139,18 @@ func refresh() -> void:
 		history.show_guard(i, pose, true, guards[i].has_sight(pose.origin), true, frame.history_level)
 	blackout.visible = frame.blackout
 	player.position = frame.player
+	var previous := replay.frames[maxi(index - 1, 0)].player
+	player.facing = -1.0 if frame.player.x < previous.x else 1.0
+	player.queue_redraw()
 	if decoy:
 		var age: int = frame.tick - replay.lure.tick
 		decoy.visible = age >= 0 and age < C.DECOY_TICKS + C.DECOY_STEPS * C.STEP_TICKS
 		var wave := float(maxi(0, age - C.DECOY_TICKS) % C.STEP_TICKS) / C.STEP_TICKS
 		decoy.points = live.circle(lerpf(C.DECOY_RING, C.HEARING, wave))
 		decoy.modulate.a = 1.0 - wave
-	for i in pins.size():
-		pins[i].visible = replay.pins[i].tick <= frame.tick
+	if history.marks != frame.pins:
+		history.show_marks(frame.pins)
+		live.show_marks(frame.pins)
 	if info:
 		info.hide()
 		info.queue_free()

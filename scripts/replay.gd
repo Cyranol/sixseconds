@@ -14,9 +14,10 @@ class Frame:
 	var blackout: bool
 	var viewed := false
 	var frozen := false
+	var pins: Dictionary[int, Vector2]
 
 var frames: Array[Frame] = []
-var pins: Array[Dictionary] = []
+var pins: Dictionary[int, Vector2] = {}
 var lure := {}
 var turns := {}
 var detections := {}
@@ -34,6 +35,8 @@ func sample(player: Vector2, guards: Array, histories: Array, level: int, histor
 		return
 	var frame := Frame.new()
 	frame.tick = ticks
+	# 编辑时整份替换，旧帧保留当时的路标，倒放时也能还原。
+	frame.pins = pins
 	frame.player = player
 	frame.level = level
 	frame.history_level = history_level

@@ -4,36 +4,125 @@ const C := preload("res://scripts/config.gd")
 const AlertHistory := preload("res://scripts/alert_history.gd")
 var stage := C.FIRST_STAGE
 var checkpoint := 0
+var cleared: Array[int] = []
+var unlocked := C.FIRST_STAGE
+var practice: bool
+var slots := {}
+var save_error := ""
 var archives: Array[int] = []
 var carrying := false
 var snapshot: Array[Transform2D] = []
 var snapshot_alert := AlertHistory.NORMAL
 
-func _init() -> void:
-	if not FileAccess.file_exists(C.SAVE):
+func _init(trial := false) -> void:
+	practice = trial
+	if practice or not FileAccess.file_exists(C.SAVE):
 		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string(C.SAVE))
-	if not data is Dictionary:
+	var parser := JSON.new()
+	var data = parser.data if parser.parse(FileAccess.get_file_as_string(C.SAVE)) == OK else null
+	if not data is Dictionary or not valid_index(data.get("stage"), C.FIRST_STAGE, C.STAGES) \
+			or not valid_index(data.get("checkpoint"), 0, C.CHECKPOINTS) or not data.get("slots", {}) is Dictionary:
+		save_error = "menu.bad_save"
 		return
-	stage = clampi(int(data.get("stage", C.FIRST_STAGE)), C.FIRST_STAGE, C.STAGES)
-	checkpoint = clampi(int(data.get("checkpoint", 0)), 0, C.CHECKPOINTS)
-	carrying = checkpoint > 0 and data.get("carrying", false) == true
-	for number in data.get("archives", []):
-		archives.append(int(number))
-	snapshot_alert = int(data.get("snapshot_alert", AlertHistory.NORMAL))
-	for pose in data.get("snapshot", []):
-		snapshot.append(Transform2D(pose[2], Vector2(pose[0], pose[1])))
+	stage = int(data.stage)
+	checkpoint = int(data.checkpoint)
+	# 旧单槽允许直接选关，保留可玩范围，但不把该关记作通关。
+	unlocked = stage
+	if valid_index(data.get("unlocked"), C.FIRST_STAGE, C.STAGES):
+		unlocked = maxi(unlocked, int(data.unlocked))
+	for field in ["cleared", "archives"]:
+		var levels: Array = get(field)
+		if data.get(field) is Array:
+			for number in data[field]:
+				if valid_index(number, C.FIRST_STAGE, C.STAGES) and int(number) not in levels:
+					levels.append(int(number))
+	slots = data.get("slots", {})
+	if not data.has("slots"):
+		slots[key(stage, checkpoint)] = data
+	if not restore(stage, checkpoint):
+		save_error = "menu.bad_save"
+		stage = C.FIRST_STAGE
+		checkpoint = 0
 
-func save() -> void:
+static func valid_index(value, low: int, high: int) -> bool:
+	return (value is float or value is int) and value >= low and value <= high and int(value) == value
+
+static func key(number: int, point: int) -> String:
+	return "%d/%d" % [number, point]
+
+func can_play(number: int) -> bool:
+	return number >= C.FIRST_STAGE and number <= (C.STAGES if practice else unlocked)
+
+func has_slot(number: int, point: int) -> bool:
+	return can_play(number) and point >= 0 and point <= C.CHECKPOINTS and slots.get(key(number, point)) is Dictionary
+
+func preferred(number: int) -> int:
+	if number == stage:
+		return checkpoint
+	for point in range(C.CHECKPOINTS, 0, -1):
+		if has_slot(number, point):
+			return point
+	return 0
+
+func restore(number: int, point: int) -> bool:
+	if not has_slot(number, point):
+		return false
+	stage = number
+	checkpoint = point
+	var entry: Dictionary = slots[key(number, point)]
+	carrying = point > 0 and entry.get("carrying", false) == true
+	snapshot.clear()
+	snapshot_alert = AlertHistory.NORMAL
+	if entry.get("snapshot") is Array:
+		for pose in entry.snapshot:
+			if not pose is Array or pose.size() != 3 or not (pose[0] is float and pose[1] is float and pose[2] is float):
+				snapshot.clear()
+				break
+			snapshot.append(Transform2D(pose[2], Vector2(pose[0], pose[1])))
+	if not snapshot.is_empty() and valid_index(entry.get("snapshot_alert"), AlertHistory.NORMAL, AlertHistory.ALARM):
+		snapshot_alert = int(entry.snapshot_alert)
+	return true
+
+func remember(point: int, held: bool) -> void:
 	var poses := []
 	for pose in snapshot:
 		poses.append([pose.origin.x, pose.origin.y, pose.get_rotation()])
-	var file := FileAccess.open(C.SAVE, FileAccess.WRITE)
+	slots[key(stage, point)] = {"snapshot": poses, "snapshot_alert": snapshot_alert, "carrying": held}
+
+func save() -> void:
+	if practice:
+		return
+	remember(checkpoint, carrying)
+	if save_error == "menu.bad_save":
+		if DirAccess.copy_absolute(C.SAVE, C.SAVE_DAMAGED) != OK:
+			return
+	save_error = "menu.save_error"
+	var file := FileAccess.open(C.SAVE_TEMP, FileAccess.WRITE)
 	if not file:
 		push_error(tr("error.save") % FileAccess.get_open_error())
 		return
-	file.store_string(JSON.stringify({"stage": stage, "checkpoint": checkpoint, "snapshot": poses,
-		"archives": archives, "carrying": carrying, "snapshot_alert": snapshot_alert}))
+	file.store_string(JSON.stringify({"stage": stage, "checkpoint": checkpoint, "cleared": cleared,
+		"unlocked": unlocked, "slots": slots, "archives": archives}))
+	file.flush()
+	var status := file.get_error()
+	file.close()
+	if status == OK:
+		status = DirAccess.rename_absolute(C.SAVE_TEMP, C.SAVE)
+	if status != OK:
+		push_error(tr("error.save") % status)
+		return
+	save_error = ""
+
+func reach(point: int, held := false) -> void:
+	# 重开后可以补录跳过的点，继续游戏仍指向更远的存档。
+	if point > checkpoint or (point == checkpoint and held and not carrying):
+		checkpoint = point
+		carrying = held
+	elif not has_slot(stage, point) or (held and not slots[key(stage, point)].get("carrying", false)):
+		remember(point, held)
+	else:
+		return
+	save()
 
 func freeze(histories: Array, alert_history: AlertHistory) -> void:
 	if snapshot.size() != histories.size():
@@ -43,15 +132,21 @@ func freeze(histories: Array, alert_history: AlertHistory) -> void:
 			snapshot.append(history.delayed())
 		save()
 
-func select(number: int) -> void:
+func select(number: int) -> bool:
+	if not can_play(number):
+		return false
 	stage = number
 	checkpoint = 0
 	carrying = false
 	snapshot.clear()
 	snapshot_alert = AlertHistory.NORMAL
 	save()
+	return true
 
 func next_stage(delivered := false) -> void:
 	if delivered and stage not in archives:
 		archives.append(stage)
+	if not practice and stage not in cleared:
+		cleared.append(stage)
+		unlocked = maxi(unlocked, mini(stage + 1, C.STAGES))
 	select(stage + 1 if stage < C.STAGES else C.FIRST_STAGE)
