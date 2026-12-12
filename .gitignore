@@ -1,0 +1,41 @@
+# Godot 缓存和临时文件
+.godot/
+*.tmp
+
+# 导出目录与生成文件
+web/
+build/
+builds/
+dist/
+export/
+exports/
+*.pck
+*.exe
+*.dll
+*.pdb
+*.so
+*.x86_32
+*.x86_64
+*.arm64
+*.dylib
+*.app/
+*.dmg
+*.zip
+*.apk
+*.aab
+*.ipa
+*.wasm
+*.html
+*.js
+*.webmanifest
+export_credentials.cfg
+!export_presets.cfg
+
+# user:// 在项目内的本地副本
+user/
+user_data/
+userfs/
+app_userdata/
+/progress.json
+/settings.json
+*.log

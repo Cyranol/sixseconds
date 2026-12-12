@@ -1,0 +1,262 @@
+extends RefCounted
+
+const MAP := "res://data/map_%02d.json"
+const SAVE := "user://progress.json"
+const FIRST_STAGE := 1
+const STAGES := 8
+const CHECKPOINTS := 2
+const CELL := 32.0
+const CENTER := Vector2.ONE * CELL / 2
+const HZ := 60
+const DT := 1.0 / HZ
+const WALL_LAYER := 1
+const RADIUS := 11.0
+const WALK := 90.0
+const RUN := 200.0
+const CROUCH := 45.0
+const SOUND := {CROUCH: 1.5 * CELL, WALK: 4 * CELL, RUN: 9 * CELL}
+const STEP_TICKS := roundi(0.45 * HZ)
+const LIGHT_ANGLE := deg_to_rad(60.0)
+const LIGHT_RANGE := 8 * CELL
+const VIEW_ANGLE := deg_to_rad(70.0)
+const VIEW_RANGE := 8 * CELL
+const HEARING := 6 * CELL
+const DOG_HEARING_MULTIPLIER := 2.0
+const TURN_TICKS := roundi(0.6 * HZ)
+const CHASE := 160.0
+const CHASE_TICKS := 7 * HZ
+const LOST_TICKS := 2 * HZ
+const ARREST_TICKS := roundi(1.2 * HZ)
+const CONTACT := 2 * RADIUS
+const SAMPLE_HZ := 10
+const SAMPLE_TICKS := HZ / SAMPLE_HZ
+const SIGHT_TICKS := roundi(0.1 * HZ)
+const CAPACITY := 12 * SAMPLE_HZ
+const MS_PER_SECOND := 1000
+const SAMPLE_MS := MS_PER_SECOND / SAMPLE_HZ
+const DELAYS_MS := [0, 3000, 6000, 9000, 12000]
+const MAX_MARKS := 3
+
+const AUDIO_RATE := 22050
+const SAMPLE_BYTES := 2
+const PULSE_SECONDS := 0.13
+const IMPACT := 15500.0
+const DECAY := 32.0
+const GRIT := 0.22
+const PLAYER_HZ := 136.0
+const GUARD_HZ := 76.0
+const PAN := 2.0
+const EAR_RANGE := 18 * CELL
+
+const TABLET_SCALE := 0.5
+const TABLET_MARGIN := CELL
+const FRAME := 10.0
+const THIN := 1.0
+const EDGE := 3.0
+const BEVEL := 5.0
+const SEGMENTS := 40
+const RAYS := 80
+const POINTER := 1.95
+const RING := 1.43
+const DOT_SCALE := 1.45
+const ARREST_START := 4.0
+const FLOOR := Color("141f29")
+const GRID := Color("24323d")
+const SHADE := Color("070e16b0")
+const WALL := Color("465867")
+const WALL_TOP := Color("8297a5")
+const WALL_SIDE := Color("2d3b49")
+const PANEL := Color("07232e")
+const SCAN_GRID := Color("18404cab")
+const PLAN_WALL := Color("3d6975")
+const FRAME_INK := Color("0b151e")
+const CYAN := Color("6ee6ea")
+const PLAYER := Color("96ffdf")
+const BEAM := Color("d6ffea89")
+const ENEMY := Color("ff7257")
+const ALERT := Color("ff665571")
+const FEED := Color("ffad61")
+const FEED_CONE := Color("ffb55392")
+const FALLOFF := 0.22
+const MARK := Color("fff2a2")
+
+const REPLAY_FRAMES := 60 * SAMPLE_HZ
+const PREDICTION_TICKS := 3 * HZ
+const NO_GUARD := -1
+const PLAYER_TRACK := Color("ffdc56")
+const GUARD_TRACK := Color("ff595f")
+const PAPER := Color("eef6fa")
+const MUTED := Color("adc3d1")
+const MAP_ORIGIN := Vector2(72, 30)
+const MAP_HEIGHT := 420.0
+const TRACE_WIDTH := 5.0
+const EVENT_RADIUS := 11.0
+const TITLE_POS := Vector2(710, 58)
+const TITLE_SIZE := 54.0
+const KEY_POS := Vector2(714, 174)
+const KEY_SPAN := 204.0
+const KEY_WIDTH := 42.0
+const TURN_POS := Vector2(734, 288)
+const FOUND_POS := Vector2(734, 378)
+const EVENT_PAD := 38.0
+const TIME_PAD := 255.0
+const LABEL_SIZE := 29.0
+const SUMMARY_Y := 554.0
+const SUMMARY_SIZE := 41.0
+const SCORE_Y := 678.0
+const SCORE_SIZE := 34.0
+const RESTART_Y := 828.0
+const KEY_BOX := Vector2(350, 78)
+const GLYPH_GRID := 16.0
+const GLYPH_GAP := 2.0
+const LATIN_ADVANCE := 11.0
+const PEN := 1.12
+const ASCII_MAX := 127
+
+const PAD_RADIUS := CELL * 0.7
+const PAD_INK := Color("ffd36b")
+const EXIT_INK := Color("73ffc2")
+const DOG_INK := Color("e5a5ff")
+const GLARE_FILL := Color("ffe69a38")
+const GLARE_EDGE := Color("ffe69ac0")
+const BAR_TYPE := 22.0
+const STAGE_PAD := 206.0
+const CLOCK_PAD := 222.0
+const LEGEND_PAD := 368.0
+const EXIT_PAD := 126.0
+const EXIT_ARROW := 0.56
+const HOTKEY_PAD := 404.0
+const HUD_PAUSE_PAD := 190.0
+
+const SETTINGS := "user://settings.json"
+const OPTION_ROWS := ["volume", "opacity", "assist", "bind", "back"]
+const PERCENT := 100
+const VOLUME := 80
+const OPACITY := 90
+const MIN_OPACITY := 20
+const SLIDER_STEP := 5
+const SECONDS_PER_MINUTE := 60
+const RANKS := {90: "rank.s", 75: "rank.a", 60: "rank.b", 0: "rank.c"}
+const MASTER_BUS := 0
+const DEADZONE := 0.24
+const NAV_THRESHOLD := 0.65
+const CURSOR_SPEED := 22 * CELL
+const CURSOR_SIZE := 26.0
+const ASSIST_BADGE := Vector2(138, 38)
+const KEYBOARD := 0
+const PAD := 1
+const BINDINGS := {
+	"up": [KEY_W, JOY_BUTTON_DPAD_UP],
+	"down": [KEY_S, JOY_BUTTON_DPAD_DOWN],
+	"left": [KEY_A, JOY_BUTTON_DPAD_LEFT],
+	"right": [KEY_D, JOY_BUTTON_DPAD_RIGHT],
+	"run": [KEY_SHIFT, JOY_BUTTON_RIGHT_SHOULDER],
+	"crouch": [KEY_CTRL, JOY_BUTTON_X],
+	"tablet": [KEY_TAB, JOY_BUTTON_LEFT_SHOULDER],
+	"pin": [-MOUSE_BUTTON_LEFT, JOY_BUTTON_A],
+	"retry": [KEY_R, JOY_BUTTON_Y]
+}
+const MENU_KEYS := {
+	"nav_up": [KEY_UP, JOY_BUTTON_DPAD_UP],
+	"nav_down": [KEY_DOWN, JOY_BUTTON_DPAD_DOWN],
+	"nav_left": [KEY_LEFT, JOY_BUTTON_DPAD_LEFT],
+	"nav_right": [KEY_RIGHT, JOY_BUTTON_DPAD_RIGHT],
+	"confirm": [KEY_ENTER, JOY_BUTTON_A],
+	"back": [KEY_ESCAPE, JOY_BUTTON_B],
+	"pause": [KEY_ESCAPE, JOY_BUTTON_START]
+}
+const AXES := {
+	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
+	"up": [JOY_AXIS_LEFT_Y, -1.0], "down": [JOY_AXIS_LEFT_Y, 1.0],
+	"aim_left": [JOY_AXIS_RIGHT_X, -1.0], "aim_right": [JOY_AXIS_RIGHT_X, 1.0],
+	"aim_up": [JOY_AXIS_RIGHT_Y, -1.0], "aim_down": [JOY_AXIS_RIGHT_Y, 1.0]
+}
+
+const SCREEN := Vector2(1280, 960)
+const MENU_BG := Color("08131e")
+const ROW_BG := Color("112532")
+const ROW_FOCUS := Color("1a3c46")
+const MENU_GRID := Color("102431")
+const RULE := Color("31505c")
+const ACCENT := Color("67f4df")
+const PULSE := Color("ffb55d")
+const SWEEP := Color("49edcd36")
+const GHOST := Color("ffb55d35")
+const RADAR := Color("24515b")
+const OVERLAY := Color("050d16ed")
+const MARGIN := 84.0
+const HEAD_Y := 50.0
+const FOOT_Y := 884.0
+const HEAD_POS := Vector2(84, 116)
+const HOME_POS := Vector2(80, 155)
+const HOME_TYPE := 96.0
+const SOLO_POS := Vector2(86, 285)
+const HOME_HINT := Vector2(88, 379)
+const SMALL := 20.0
+const BODY := 27.0
+const SUBTITLE := 36.0
+const ARROW_SIZE := 11.0
+const NAV_HEIGHT := 66.0
+const NAV_STEP := 82.0
+const NAV_WIDTH := 420.0
+const HOME_ROW := Vector2(84, 474)
+const PAUSE_ROW := Vector2(430, 396)
+const HOME_STATUS := Vector2(84, 818)
+const SCOPE_CENTER := Vector2(879, 454)
+const SCOPE_RADIUS := 255.0
+const SCOPE_DIVS := 4
+const SCOPE_MARKS := 60
+const SCOPE_MAJOR := 5
+const SCOPE_TICK := 14.0
+const SCOPE_ARC := 0.48
+const SCOPE_LABEL := Vector2(608, 119)
+const SCOPE_CLOCK := Vector2(1014, 119)
+const SCOPE_TRAIL := [Vector2(-154, 66), Vector2(-64, 66), Vector2(-64, -42), Vector2(103, -42)]
+const SCOPE_PAST := Vector2(-154, 66)
+const SCOPE_NOW := Vector2(103, -42)
+const SCOPE_WALLS := [Rect2(-184, -80, 77, 22), Rect2(-129, -58, 22, 68),
+	Rect2(-20, -184, 22, 88), Rect2(-20, -96, 100, 22),
+	Rect2(-22, 14, 144, 22), Rect2(100, 36, 22, 77),
+	Rect2(-120, 119, 160, 22)]
+const SCOPE_DASH := 16.0
+const SCOPE_SWEEP := 135.0
+const SCOPE_ANGLE := deg_to_rad(-36.0)
+const PAST_ANGLE := deg_to_rad(-104.0)
+const SCOPE_GHOST := 124.0
+const SCOPE_LEGEND := Vector2(691, 778)
+const SCOPE_KEY_STEP := 256.0
+const LIST_POS := Vector2(84, 218)
+const LIST_WIDTH := 484.0
+const LIST_STEP := 70.0
+const LIST_HEIGHT := 58.0
+const PREVIEW := Rect2(638, 218, 558, 548)
+const PREVIEW_SCALE := 0.385
+const PREVIEW_PAD := Vector2(32, 88)
+const PREVIEW_STATS := Vector2(670, 705)
+const SETTINGS_POS := Vector2(152, 256)
+const SETTINGS_STEP := 105.0
+const SETTINGS_WIDTH := 976.0
+const SETTINGS_HEIGHT := 78.0
+const TRACK_X := 590.0
+const TRACK_WIDTH := 368.0
+const TRACK_HEIGHT := 8.0
+const VALUE_X := 1042.0
+const HELP_POS := Vector2(184, 804)
+const BIND_POS := Vector2(152, 238)
+const BIND_STEP := 53.0
+const BIND_HEIGHT := 49.0
+const BIND_FIRST := 680.0
+const BIND_GAP := 278.0
+const BIND_WIDTH := 248.0
+const BIND_HEAD := 192.0
+const BIND_FOOT := 833.0
+const RESULT_TITLE := Vector2(84, 244)
+const RESULT_DETAIL := Vector2(84, 344)
+const RESULT_TIME := Vector2(84, 422)
+const RESULT_ROW := Vector2(84, 568)
+const RANK_CENTER := Vector2(904, 467)
+const RANK_RADIUS := 221.0
+const RANK_TYPE := 230.0
+const RANK_LABEL := 146.0
+const TENTHS := 10
+const MENU_LAYER := 5

@@ -1,0 +1,97 @@
+extends RefCounted
+
+const C := preload("res://scripts/config.gd")
+var volume := C.VOLUME
+var opacity := C.OPACITY
+var assist := false
+var bindings := C.BINDINGS.duplicate(true)
+
+func _init() -> void:
+	if FileAccess.file_exists(C.SETTINGS):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(C.SETTINGS))
+		if data is Dictionary:
+			volume = clampi(int(data.get("volume", volume)), 0, C.PERCENT)
+			opacity = clampi(int(data.get("opacity", opacity)), C.MIN_OPACITY, C.PERCENT)
+			assist = data.get("assist", false) == true
+			var saved = data.get("bindings", {})
+			for action in bindings:
+				var pair = saved.get(action)
+				if pair is Array and pair.size() == bindings[action].size():
+					bindings[action] = [int(pair[C.KEYBOARD]), int(pair[C.PAD])]
+	apply_audio()
+	install()
+
+func apply_audio() -> void:
+	AudioServer.set_bus_mute(C.MASTER_BUS, volume == 0)
+	AudioServer.set_bus_volume_db(C.MASTER_BUS, linear_to_db(float(maxi(1, volume)) / C.PERCENT))
+
+func save() -> void:
+	var file := FileAccess.open(C.SETTINGS, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"volume": volume, "opacity": opacity, "assist": assist, "bindings": bindings}))
+	else:
+		push_error(tr("error.save") % FileAccess.get_open_error())
+
+func install() -> void:
+	var actions := bindings.merged(C.MENU_KEYS)
+	for action in C.AXES:
+		if not actions.has(action):
+			actions[action] = []
+	for action in actions:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action, C.DEADZONE)
+		else:
+			Input.action_release(action)
+			InputMap.action_erase_events(action)
+		if not actions[action].is_empty():
+			var key: int = actions[action][C.KEYBOARD]
+			if key < 0:
+				var mouse := InputEventMouseButton.new()
+				mouse.button_index = -key
+				InputMap.action_add_event(action, mouse)
+			else:
+				var keyboard := InputEventKey.new()
+				keyboard.keycode = key
+				InputMap.action_add_event(action, keyboard)
+			var button := InputEventJoypadButton.new()
+			button.device = -1
+			button.button_index = actions[action][C.PAD]
+			InputMap.action_add_event(action, button)
+		if C.AXES.has(action):
+			var stick := InputEventJoypadMotion.new()
+			stick.device = -1
+			stick.axis = C.AXES[action][0]
+			stick.axis_value = C.AXES[action][1]
+			InputMap.action_add_event(action, stick)
+
+func bind(action: String, device: int, code: int) -> void:
+	for other in bindings:
+		if bindings[other][device] == code:
+			bindings[other][device] = bindings[action][device]
+			break
+	bindings[action][device] = code
+	install()
+	save()
+
+func reset_keys() -> void:
+	bindings = C.BINDINGS.duplicate(true)
+	install()
+	save()
+
+func label(action: String, device: int) -> String:
+	var code: int = bindings[action][device]
+	if device == C.PAD:
+		var key := "pad.%d" % code
+		return tr(key) if tr(key) != key else tr("input.button") % code
+	if code < 0:
+		return tr("input.mouse") % -code
+	var caption := OS.get_keycode_string(code).to_upper()
+	return caption if caption.is_valid_ascii_identifier() or caption.is_valid_int() else tr("input.key") % code
+
+func movement(device: int) -> String:
+	if device == C.PAD:
+		return tr("input.ls")
+	var parts := PackedStringArray()
+	for action in ["up", "left", "down", "right"]:
+		parts.append(label(action, device))
+	return "".join(parts)
