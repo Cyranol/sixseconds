@@ -106,7 +106,7 @@ Enter 或手柄 A 暂停和继续，播完后可从保留记录开头重播。�
 | 设置和键位 | `config.gd` 的 `VOLUME`、`OPACITY`、`MIN_OPACITY`、`BINDINGS`、`MENU_KEYS`、`AXES` 和 `DEADZONE`。运行时由 `settings.gd` 注册 Godot InputMap |
 | 评级、计时 | `config.gd` 的 `RANKS`，`replay.gd` 的 `finish()`、`accuracy()`、`rank_key()`，`panel.gd` 的 `result()` |
 | 关卡、规则、存档 | `res://data/map_01.json` 至 `res://data/map_08.json`，以及 `nav.gd`、`main.gd`、`progress.gd` |
-| 菜单、绘制、颜色 | `shell.gd` 管流程，`skyline.gd` 绘制标题插画，`panel.gd`、`view.gd` 和 `verdict.gd` 绘制菜单、实况与回放。布局与颜色在 `config.gd` |
+| 菜单、绘制、颜色 | `shell.gd` 管流程，`skyline.gd` 绘制标题插画，`deck.gd` 绘制地面和墙体，`panel.gd`、`view.gd` 和 `verdict.gd` 绘制菜单、实况与回放。布局与颜色在 `config.gd` |
 
 ## 文本与本地化
 

@@ -3,6 +3,7 @@ extends Node2D
 const C := preload("res://scripts/config.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Nav := preload("res://scripts/nav.gd")
+const Deck := preload("res://scripts/deck.gd")
 const AlertHistory := preload("res://scripts/alert_history.gd")
 var runner: Node2D
 var vision_mode := C.VISION_MODE
@@ -108,31 +109,9 @@ func dashed_circle(parent: Node2D, radius: float, count: int, ink: Color, width:
 		else:
 			parent.get_child(i).points = points
 
-func wall(area: Rect2, tablet: bool) -> void:
-	if tablet:
-		box(area.grow(-C.THIN), C.PLAN_WALL)
-		box(Rect2(area.position + Vector2.ONE*C.THIN,Vector2(area.size.x-C.THIN*2,C.THIN)),C.PLAN_LINE)
-		return
-	box(Rect2(area.position + Vector2.DOWN * C.BEVEL, area.size), C.SHADE)
-	box(area, C.WALL_SIDE)
-	var face := Rect2(area.position, area.size - Vector2.DOWN * C.BEVEL)
-	box(face, C.WALL)
-	box(Rect2(face.position, Vector2(face.size.x,C.THIN)), C.WALL_TOP)
-	box(Rect2(face.position, Vector2(C.EDGE,face.size.y)), C.METAL)
-	if area.size.x >= C.SCREEN.x or area.size.y >= C.SCREEN.y - C.CELL*2:
-		return
-	# 降低长墙的视觉重量，接缝和通风槽均留在碰撞边界内。
-	var across := face.size.x > face.size.y
-	var along := Vector2.RIGHT if across else Vector2.DOWN
-	var span := face.size.dot(along)
-	var cross := face.size.dot(Vector2.ONE-along)
-	for i in range(int(C.CELL*2),int(span),int(C.CELL*2)):
-		var p := face.position + along*i
-		line(self,[p,p+(Vector2.ONE-along)*cross],C.SEAM,C.THIN)
-	if span >= C.CELL*2:
-		for i in C.VENT_SLOTS:
-			var p := face.position + Vector2.ONE*C.BEVEL + Vector2.RIGHT*C.VENT_PITCH*i
-			line(self,[p+Vector2(C.BEVEL,0),p+Vector2(0,C.VENT_LENGTH)],C.SEAM,C.EDGE)
+func plan_wall(area: Rect2) -> void:
+	box(area.grow(-C.THIN), C.PLAN_WALL)
+	box(Rect2(area.position + Vector2.ONE * C.THIN, Vector2(area.size.x - C.THIN * 2, C.THIN)), C.PLAN_LINE)
 
 func actor(ink: Color, beam: Polygon2D, zoom: float) -> Node2D:
 	var pivot := Node2D.new()
@@ -174,19 +153,31 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array) -> void:
 		plate(bounds.grow(C.BEVEL),C.PANEL,C.CYAN)
 	box(bounds, C.PANEL if tablet else C.FLOOR)
 	glow(self,size/2,size.x/2,C.FLOOR_GLOW)
-	var ink := C.SCAN_GRID if tablet else C.GRID
-	for x in range(0, int(size.x), int(C.CELL)):
-		box(Rect2(x, 0, C.THIN, size.y), ink)
-	for y in range(0, int(size.y), int(C.CELL)):
-		box(Rect2(0, y, size.x, C.THIN), ink)
+	if tablet:
+		for x in range(0, int(size.x), int(C.CELL)):
+			box(Rect2(x, 0, C.THIN, size.y), C.SCAN_GRID)
+		for y in range(0, int(size.y), int(C.CELL)):
+			box(Rect2(0, y, size.x, C.THIN), C.SCAN_GRID)
+	else:
+		add_child(Deck.new(size, nav.walls))
+		var start := nav.spawn + Vector2.DOWN * C.CELL - Vector2.RIGHT * C.BRAND_BARS * C.BRAND_STEP / 2
+		for i in C.BRAND_BARS:
+			var p := start + Vector2.RIGHT * i * C.BRAND_STEP
+			line(self, [p + Vector2.DOWN * C.SMALL, p + Vector2.RIGHT * C.BRAND_STEP], C.DECK_STAMP, C.BEVEL)
 	for zone in nav.glare:
 		box(zone, C.GLARE_FILL)
 		line(self, [zone.position, Vector2(zone.end.x, zone.position.y), zone.end, Vector2(zone.position.x, zone.end.y)], C.GLARE_EDGE, C.EDGE, true)
-	for area in nav.walls:
-		wall(area, tablet)
+		if not tablet:
+			var sun := line(self, circle(C.FRAME), C.GLARE_ICON, C.EDGE, true)
+			sun.position = zone.get_center()
+			for i in C.GLARE_RAYS:
+				var dir := Vector2.from_angle(TAU * i / C.GLARE_RAYS)
+				line(sun, [dir * C.CENTER.x, dir * C.PAD_RADIUS], C.GLARE_ICON, C.EDGE)
 	if tablet:
-		corners(bounds.grow(C.BEVEL),C.CYAN,C.SCREEN_RIM,C.BEVEL)
-	if not tablet:
+		for area in nav.walls:
+			plan_wall(area)
+		corners(bounds.grow(C.BEVEL), C.CYAN, C.SCREEN_RIM, C.BEVEL)
+	else:
 		for i in nav.checkpoints.size():
 			var center := nav.checkpoints[i]
 			glow(self, center, C.LAMP_RANGE, Color(C.PAD_INK,C.LAMP_WASH))

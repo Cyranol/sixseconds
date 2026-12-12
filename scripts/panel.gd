@@ -155,7 +155,7 @@ func stages(maps: Array) -> void:
 	corners(map.grow(C.BEVEL),C.ACCENT)
 	for w in data.walls:
 		var rect := Nav.area(w)
-		wall(Rect2(base + rect.position * C.PREVIEW_SCALE,rect.size * C.PREVIEW_SCALE),true)
+		plan_wall(Rect2(base + rect.position * C.PREVIEW_SCALE, rect.size * C.PREVIEW_SCALE))
 	for p in [data.spawn, data.goal]:
 		var at := base + Nav.center(Vector2i(p.x, p.y)) * C.PREVIEW_SCALE
 		var ink := C.ACCENT if p == data.spawn else C.PULSE
