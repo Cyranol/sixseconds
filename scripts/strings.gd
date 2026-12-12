@@ -1,6 +1,15 @@
 extends RefCounted
 
 const ZH := {
+	"menu.guide": "行动指南",
+	"guide.tablet": "按住看守卫，画面有延迟，脚步声是实时的",
+	"guide.crouch": "蹲行脚步声更轻，松开跑步键可恢复体力",
+	"guide.decoy": "在脚下放诱饵，六秒后发声，引开守卫",
+	"guide.echo": "回声重走你前六秒的路线，每次行动限用一次",
+	"guide.link": "六秒内走到另一个三角，放出回声后站在原地",
+	"guide.exit": "走到绿色出口过关，带出紫色档案可查看记录",
+	"guide.mute": "双点同步后，脚步静音六秒",
+	"guide.goal": "出口",
 	"card.save": "保存战报    PNG",
 	"card.download": "下载战报    PNG",
 	"card.saved": "战报已保存",

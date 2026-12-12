@@ -60,7 +60,7 @@ func icon(action: String, at: Vector2, ink: Color) -> void:
 			for j in [-1,0,1]:
 				var offset: Vector2 = Vector2.RIGHT * j * C.BEVEL
 				line(mark,[offset + Vector2(-C.BEVEL,r),offset + Vector2(C.BEVEL,-r)],ink,pen)
-		"journal":
+		"journal", "guide":
 			line(mark, [Vector2(-r,r),Vector2(-r,0),Vector2(0,0),Vector2(0,r),Vector2(0,-r),Vector2(r,-r),Vector2(r,r)],ink,pen)
 			line(mark,[Vector2(-r,r),Vector2(r,r)],ink,pen)
 		"saves":
@@ -459,3 +459,28 @@ func contract(data: Dictionary, progress, page: String, game, cause: String) -> 
 	label(note,C.HELL_DETAILS,C.BAR_TYPE,C.PULSE)
 	buttons(C.HELL_ACTIONS,["strike" if intro else "repeat","home"])
 	label(tr("hell.try"),C.HELL_PROMPT,C.SMALL,C.MUTED)
+
+func guide(settings, device: int) -> void:
+	var area := C.GUIDE_ROW
+	for id in ["tablet", "crouch", "decoy", "echo", "link", "exit"]:
+		var tint := C.ACCENT
+		var head: String
+		if id == "link":
+			tint = C.LINK_TINT
+			head = tr("score.sync")
+		elif id == "exit":
+			head = tr("guide.goal")
+		else:
+			head = settings.label(id, device) + "   /   " + tr("input." + id)
+			if id == "echo":
+				tint = C.LINK_TINT
+			if id == "decoy":
+				tint = C.PULSE
+		plate(area, C.TILE, C.RULE)
+		box(Rect2(area.position, Vector2(C.BEVEL, area.size.y)), tint)
+		var at := area.position + Vector2(C.CELL, (area.size.y - C.HINT_TYPE)/2)
+		label(head, at, C.HINT_TYPE, tint, false, C.GUIDE_KEY - C.CELL)
+		label(tr("guide." + id), at + Vector2.RIGHT*C.GUIDE_KEY, C.HINT_TYPE, C.PAPER, false, area.size.x-C.GUIDE_KEY-C.CELL*2)
+		area.position.y += C.GUIDE_STEP
+	label(tr("guide.mute"), Vector2(C.SCREEN.x/2, area.position.y-C.BEVEL), C.SMALL, C.LINK_TINT, true)
+	buttons(C.GUIDE_BACK, ["back"])

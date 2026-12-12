@@ -76,9 +76,10 @@ func render() -> void:
 		"hell", "fail", "win":
 			panel.contract(maps.back(), campaign if campaign else progress, page, game, failure)
 		"settings": panel.options(settings)
+		"guide": panel.guide(settings, device)
 		"bind": panel.bindings(settings, slot, listening)
 		"pause":
-			panel.buttons(C.PAUSE_ROW, ["resume", "settings", "home"])
+			panel.buttons(C.PAUSE_ROW, ["resume", "settings", "guide", "home"])
 			if progress.practice:
 				panel.label(tr("hell.try" if hell else "menu.trial"), C.TRIAL_NOTE, C.SMALL, C.PULSE, true)
 		"result":
@@ -157,6 +158,7 @@ func back() -> void:
 		"practice": open("stages", progress.stage - C.FIRST_STAGE)
 		"stages", "saves", "result", "journal", "hell", "win", "fail": open("home")
 		"pause": resume()
+		"guide": open("pause", 2)
 
 func choose() -> void:
 	var action := panel.actions[focus]
@@ -199,7 +201,7 @@ func choose() -> void:
 			forecast.closed.connect(close_forecast)
 		"journal": open(action, progress.stage - C.FIRST_STAGE)
 		"tape": (panel as Journal).restart_trace()
-		"home", "settings", "bind": open(action)
+		"home", "settings", "bind", "guide": open(action)
 		"resume": resume()
 		"exit": get_tree().quit()
 		"back": back()
