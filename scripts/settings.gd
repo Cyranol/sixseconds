@@ -1,12 +1,14 @@
 extends RefCounted
 
 const C := preload("res://scripts/config.gd")
+const MOVE_ACTIONS := ["up", "left", "down", "right"]
 var volume := C.VOLUME
 var music := C.MUSIC
 var opacity := C.OPACITY
 var assist := false
 var vision_mode := C.VISION_MODE
 var bindings := C.BINDINGS.duplicate(true)
+var show_arrows := false
 
 func _init() -> void:
 	var web_keys := false
@@ -76,6 +78,9 @@ func save() -> void:
 
 func install() -> void:
 	var actions := bindings.merged(C.MENU_KEYS)
+	var assigned := []
+	for pair in bindings.values():
+		assigned.append(pair[C.KEYBOARD])
 	for action in C.AXES:
 		if not actions.has(action):
 			actions[action] = []
@@ -105,6 +110,16 @@ func install() -> void:
 			stick.axis = C.AXES[action][0]
 			stick.axis_value = C.AXES[action][1]
 			InputMap.action_add_event(action, stick)
+	# 方向键是额外的移动键，显式改绑优先。
+	show_arrows = true
+	for action in MOVE_ACTIONS:
+		var code: int = C.MENU_KEYS["nav_" + action][C.KEYBOARD]
+		if code in assigned:
+			show_arrows = false
+			continue
+		var arrow := InputEventKey.new()
+		arrow.keycode = code
+		InputMap.action_add_event(action, arrow)
 
 func bind(action: String, device: int, code: int) -> void:
 	for other in bindings:
@@ -140,6 +155,7 @@ func movement(device: int) -> String:
 	if device == C.PAD:
 		return tr("input.ls")
 	var parts := PackedStringArray()
-	for action in ["up", "left", "down", "right"]:
+	for action in MOVE_ACTIONS:
 		parts.append(label(action, device))
-	return "".join(parts)
+	var keys := "".join(parts)
+	return tr("input.move_keys") % keys if show_arrows else keys

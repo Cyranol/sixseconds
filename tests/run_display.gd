@@ -29,12 +29,28 @@ func press(at: Vector2) -> void:
 	click.pressed = false
 	root.push_input(click, false)
 
+func check_movement(settings: TestSettings) -> void:
+	var event := InputEventKey.new()
+	event.pressed = true
+	var arrows := {"up": KEY_UP, "left": KEY_LEFT, "down": KEY_DOWN, "right": KEY_RIGHT}
+	for action in arrows:
+		event.keycode = arrows[action]
+		check(event.is_action_pressed(action), "arrow moves " + action)
+		event.keycode = C.BINDINGS[action][C.KEYBOARD]
+		check(event.is_action_pressed(action), "primary moves " + action)
+	settings.bind("run", C.KEYBOARD, KEY_UP)
+	event.keycode = KEY_UP
+	check(event.is_action_pressed("run") and not event.is_action_pressed("up"), "custom arrow wins")
+	settings.reset_keys()
+	check(event.is_action_pressed("up") and not event.is_action_pressed("run"), "reset restores arrow")
+
 func run() -> void:
 	var shell := Shell.new()
 	root.add_child(shell)
 	shell.settings = TestSettings.new()
 	shell.settings.bindings = C.BINDINGS.duplicate(true)
 	shell.settings.install()
+	check_movement(shell.settings)
 	shell.progress.stage = C.FIRST_STAGE
 	shell.progress.checkpoint = 0
 	shell.play()

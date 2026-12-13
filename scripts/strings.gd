@@ -211,6 +211,7 @@ const ZH := {
 	"input.key": "KEY %d",
 	"input.mouse": "M%d",
 	"input.ls": "LS",
+	"input.move_keys": "%s/方向键",
 	"input.controls": "%s 移动   %s 跑   %s 蹲   %s 平板   %s 标记",
 	"input.pause": "%s 暂停",
 	"input.padpause": "START",
