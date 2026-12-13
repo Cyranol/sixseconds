@@ -3,6 +3,7 @@ extends Node2D
 const C := preload("res://scripts/config.gd")
 const Text := preload("res://scripts/lettering.gd")
 const Nav := preload("res://scripts/nav.gd")
+const Backdrop := preload("res://scripts/backdrop.gd")
 const Deck := preload("res://scripts/deck.gd")
 const Exterior := preload("res://scripts/exterior.gd")
 const Insignia := preload("res://scripts/insignia.gd")
@@ -13,6 +14,7 @@ var vision_mode := C.VISION_MODE
 var clear_sight: Dictionary[RefCounted, bool] = {}
 var enemies: Array[Node2D] = []
 var light: Polygon2D
+var wall_query := PhysicsRayQueryParameters2D.create(Vector2.ZERO, Vector2.ZERO, C.WALL_LAYER)
 var player_dot: Figure
 var patrols: Array[Figure] = []
 var solid_rim: Line2D
@@ -173,6 +175,19 @@ func hearing_ring(pivot: Node2D, zoom: float) -> void:
 		var axis := Vector2.from_angle(TAU * i / C.DOG_TICKS)
 		line(pivot, [axis * (radius - C.DOG_TICK_LENGTH), axis * radius], ink, C.EDGE * zoom)
 
+func install(board: Node2D, size: Vector2, nav: Nav, stage: int) -> void:
+	var backdrop := Backdrop.new()
+	board.add_child(backdrop)
+	backdrop.artwork.add_child(Deck.new(size, nav.walls, stage))
+	Exterior.install(backdrop.artwork, stage)
+	# 动态图层限制在地图内，噪声环等不能越过外墙画到窗外。
+	var room := Control.new()
+	room.size = size
+	room.clip_contents = true
+	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board.add_child(room)
+	room.add_child(self)
+
 func build(size: Vector2, nav: Nav, tablet: bool, guards: Array, stage := 0) -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
 	# 回放保留统一的监视器底色，平板用当前场景的冷色简图。
@@ -188,7 +203,6 @@ func build(size: Vector2, nav: Nav, tablet: bool, guards: Array, stage := 0) -> 
 		for y in range(0, int(size.y), int(C.CELL)):
 			box(Rect2(0, y, size.x, C.THIN), C.SCAN_GRID)
 	else:
-		add_child(Deck.new(size, nav.walls, stage))
 		var start := nav.spawn + Vector2.DOWN * C.CELL - Vector2.RIGHT * C.BRAND_BARS * C.BRAND_STEP / 2
 		for i in C.BRAND_BARS:
 			var p := start + Vector2.RIGHT * i * C.BRAND_STEP
@@ -298,7 +312,6 @@ func dog_badge(at: Vector2) -> void:
 	dog.position = at
 
 func signs(size: Vector2, data: Dictionary, stage: int, hell := false) -> void:
-	Exterior.install(self, stage)
 	var room: Dictionary = C.ROOMS[stage]
 	var accent: Color = room.accent
 	var rail := C.FRAME_INK.lerp(room.floor, C.ROOM_HUD)
@@ -474,8 +487,9 @@ func activate(checkpoint: int) -> void:
 			tick.default_color = C.CYAN
 
 func ray(origin: Vector2, end: Vector2) -> Vector2:
-	var query := PhysicsRayQueryParameters2D.create(origin, end, C.WALL_LAYER)
-	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	wall_query.from = origin
+	wall_query.to = end
+	var hit := get_world_2d().direct_space_state.intersect_ray(wall_query)
 	return hit.get("position", end)
 
 func can_player_see(guard_like) -> bool:
@@ -497,9 +511,13 @@ func cone(pivot: Node2D, beam: Polygon2D, pose: Transform2D, angle: float, reach
 	var vertices := PackedVector2Array([Vector2.ZERO])
 	var colors := PackedColorArray([Color.WHITE])
 	var inverse := pose.inverse()
+	var space := get_world_2d().direct_space_state
+	wall_query.from = pose.origin
 	for i in C.RAYS + 1:
 		var dir := Vector2.from_angle(angle * i / C.RAYS - angle / 2)
-		var point := inverse * ray(pose.origin, pose * (dir * reach))
+		var end := pose * (dir * reach)
+		wall_query.to = end
+		var point: Vector2 = inverse * space.intersect_ray(wall_query).get("position", end)
 		vertices.append(point)
 		colors.append(Color(Color.WHITE, lerpf(1.0, C.FALLOFF, point.length() / reach)))
 	beam.polygon = vertices
@@ -563,7 +581,10 @@ func show_player(pose: Transform2D, held: bool, progress: float) -> void:
 		light_remaining -= C.DT
 	light.self_modulate.a = lerpf(1.0, C.CROUCH_LIGHT_ALPHA, crouch_mix)
 	player_dot.pose(pose, runner.position.distance_to(pose.origin), dashed_rim.visible)
-	cone(runner, light, pose, C.LIGHT_ANGLE, C.LIGHT_RANGE)
+	if runner.transform != pose or light.polygon.is_empty():
+		cone(runner, light, pose, C.LIGHT_ANGLE, C.LIGHT_RANGE)
+	else:
+		light.get_child(0).self_modulate.a = light.self_modulate.a
 	noise_ring.position = pose.origin
 	arrest.visible = held
 	if held:

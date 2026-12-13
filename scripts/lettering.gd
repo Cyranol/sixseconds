@@ -398,12 +398,45 @@ const STROKES := {
 	"R": "1e127294967818 589e"
 }
 
+# 在第一帧将原有笔画绘成一张字表。粗体和大标题仍使用矢量路径。
+static var cells: Dictionary[String, Rect2] = {}
+static var blend: CanvasItemMaterial
+
+static func prepare(board: Node) -> bool:
+	if DisplayServer.get_name() == "headless" or not cells.is_empty():
+		return false
+	var sheet := SubViewport.new()
+	sheet.disable_3d = true
+	sheet.transparent_bg = true
+	sheet.render_target_update_mode = SubViewport.UPDATE_ONCE
+	sheet.size = Vector2i(C.GLYPH_COLUMNS, ceili(float(STROKES.size()) / C.GLYPH_COLUMNS)) * C.GLYPH_TILE
+	board.add_child(sheet)
+	var padding := Vector2.ONE * (C.GLYPH_TILE - C.GLYPH_SIZE) / 2
+	for ch in STROKES:
+		var i := cells.size()
+		var at := Vector2(i % C.GLYPH_COLUMNS, floori(float(i) / C.GLYPH_COLUMNS)) * C.GLYPH_TILE
+		cells[ch] = Rect2(at, Vector2.ONE * C.GLYPH_TILE)
+		write(sheet, ch, at + padding, C.GLYPH_SIZE, Color.WHITE)
+	await RenderingServer.frame_post_draw
+	var image := sheet.get_texture().get_image()
+	sheet.queue_free()
+	image.generate_mipmaps()
+	Row.atlas = ImageTexture.create_from_image(image)
+	blend = CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	return true
+
 class Row extends Node2D:
+	static var atlas: ImageTexture
 	var paths: Array[PackedVector2Array] = []
+	var glyphs: Array[Rect2] = []
+	var positions: Array[Rect2] = []
 	var ink: Color
 	var thickness: float
 
 	func _draw() -> void:
+		for i in glyphs.size():
+			draw_texture_rect_region(atlas, positions[i], glyphs[i], ink)
 		for path in paths:
 			draw_polyline(path, ink, thickness, true)
 
@@ -423,8 +456,16 @@ static func write(board, text: String, origin: Vector2, height: float, ink: Colo
 	row.ink = ink
 	row.thickness = weight * unit
 	board.add_child(row)
+	var cached := Row.atlas != null and weight == C.PEN and height <= C.GLYPH_SIZE
+	var tile := Vector2.ONE * height * C.GLYPH_TILE / C.GLYPH_SIZE
+	if cached:
+		row.material = blend
+		row.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for ch in text:
-		if ch != " ":
+		if cached and ch != " ":
+			row.glyphs.append(cells.get(ch, cells["?"]))
+			row.positions.append(Rect2(pen + (Vector2.ONE * height - tile) / 2, tile))
+		elif ch != " ":
 			for stroke in STROKES.get(ch, STROKES["?"]).split(" "):
 				var points := PackedVector2Array()
 				for i in range(0, stroke.length(), 2):

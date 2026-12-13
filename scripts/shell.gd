@@ -63,14 +63,18 @@ func _ready() -> void:
 			return
 		maps.append(parsed)
 	open("home")
+	var prepared := await PanelView.Text.prepare(self)
+	if prepared and page == "home":
+		render()
 
 func render() -> void:
+	var previous := panel
 	if panel:
 		panel.hide()
 		panel.queue_free()
 	panel = Journal.new() if page == "journal" else PanelView.new()
 	overlay.add_child(panel)
-	panel.frame(page, focus, device, listening)
+	panel.frame(page, focus, device, listening, previous)
 	match page:
 		"home": panel.home(progress, tr(maps[progress.stage - C.FIRST_STAGE].name))
 		"stages", "saves", "practice": panel.stages(maps, progress, page, save_point)

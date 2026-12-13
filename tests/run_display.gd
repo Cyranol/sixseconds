@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Backdrop := preload("res://scripts/backdrop.gd")
 const Shell := preload("res://scripts/shell.gd")
 const C := preload("res://scripts/config.gd")
 const SIZES := [Vector2i(1366,768), Vector2i(2560,1494), Vector2i(1920,1200),
@@ -47,6 +48,9 @@ func check_movement(settings: TestSettings) -> void:
 func run() -> void:
 	var shell := Shell.new()
 	root.add_child(shell)
+	var scenery := shell.panel.scenery
+	shell.render()
+	check(shell.panel.scenery == scenery and scenery.is_visible_in_tree(), "reuse menu background")
 	shell.settings = TestSettings.new()
 	shell.settings.bindings = C.BINDINGS.duplicate(true)
 	shell.settings.install()
@@ -57,6 +61,10 @@ func run() -> void:
 	var game := shell.game
 	game.set_physics_process(false)
 	game.set_tablet(true)
+	var backdrop: Backdrop
+	for child in game.get_children():
+		if child is Backdrop:
+			backdrop = child
 	for dimensions in SIZES:
 		root.size = dimensions
 		await process_frame
@@ -64,6 +72,8 @@ func run() -> void:
 		var visible := root.get_visible_rect().size
 		var margin := root.global_canvas_transform.origin
 		check(visible.is_equal_approx(C.SCREEN + margin * 2), "center")
+		check(backdrop and backdrop.buffer.size == root.size and backdrop.position.is_equal_approx(-margin)
+			and (pixels * backdrop.scale).is_equal_approx(visible), "background fits window")
 		check(visible.x >= C.SCREEN.x and visible.y >= C.SCREEN.y, "complete map")
 		check((root.get_stretch_transform() * visible).distance_to(pixels) < 1, "full window")
 		# 从物理像素发出点击，不借用被测画布的坐标变换。

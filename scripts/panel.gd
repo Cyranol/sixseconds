@@ -6,6 +6,8 @@ var actions: Array[String] = []
 var areas: Array[Rect2] = []
 var load_spots: Dictionary[int, Vector2] = {}
 var focus: int
+var scenery: Node2D
+var cover: bool
 
 func label(content: String, at: Vector2, h := C.BODY, ink := C.PAPER, centered := false, limit := INF) -> void:
 	Text.write(self, content, at, h, ink, centered, limit)
@@ -17,15 +19,28 @@ func pause_backdrop() -> void:
 	var y := C.FOOT_Y - C.SMALL
 	draw_rect(Rect2(area.position.x, y, area.size.x, area.end.y - y), C.SKY_SHADE)
 
-func frame(page: String, selected: int, device: int, listening: bool) -> void:
+func frame(page: String, selected: int, device: int, listening: bool, previous: Node) -> void:
 	focus = selected
+	cover = page == "home"
 	if page == "pause":
 		draw.connect(pause_backdrop)
 		get_viewport().size_changed.connect(queue_redraw)
 		plate(C.PAUSE_BOX, C.TILE, C.RULE)
 		corners(C.PAUSE_BOX.grow(C.BEVEL), C.PULSE)
+	elif previous and previous.scenery and previous.cover == cover:
+		scenery = previous.scenery
+		scenery.reparent(self, false)
 	else:
-		add_child(Skyline.new(page == "home"))
+		scenery = Node2D.new()
+		add_child(scenery)
+		var backdrop := Backdrop.new()
+		scenery.add_child(backdrop)
+		var sky := Skyline.new(cover)
+		backdrop.artwork.add_child(sky)
+		if cover:
+			# 时针和围巾逐帧动画，留在缓存外。
+			sky.hand.reparent(scenery, false)
+			sky.scarf.reparent(scenery, false)
 	var start := C.LOGO_POS
 	for i in C.BRAND_BARS:
 		var p := start + Vector2.RIGHT * C.BRAND_STEP * i

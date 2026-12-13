@@ -209,7 +209,7 @@ func _ready() -> void:
 		boots.append(audio)
 		add_child(audio)
 	record_frame()
-	add_child(world)
+	world.install(self, size, nav, progress.stage)
 	world.build(size, nav, false, guards, progress.stage)
 	world.activate(checkpoint)
 	relay = Relay.new(nav.links, data.get("pulses", []))
