@@ -58,7 +58,7 @@
     [23,24,4,2]
   ],
   "guards": [
-    {"waypoints":[[5,14],[34,14]],"dwell":[1,1],"speed":1.6,"dog":false},
-    {"waypoints":[[20,25],[20,4]],"dwell":[0.5,1.5],"speed":1.6,"dog":false}
+    {"waypoints":[[5,14],[20,14],[34,14],[34,12]],"dwell":[1,0.75,0,0.5],"speed":1.6,"dog":false},
+    {"waypoints":[[20,25],[20,7],[20,4]],"dwell":[0.5,1,1.5],"speed":1.6,"dog":false}
   ]
 }

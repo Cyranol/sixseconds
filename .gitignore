@@ -24,6 +24,11 @@ exports/
 *.apk
 *.aab
 *.ipa
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
 *.wasm
 *.html
 *.js
