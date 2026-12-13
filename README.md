@@ -7,7 +7,8 @@
 | 设备 | 开始游戏 |
 | --- | --- |
 | Windows 64 位 | 下载 [SixSeconds.exe](https://github.com/Cyranol/sixseconds/releases/latest/download/SixSeconds.exe)，双击运行，无需安装 Godot。 |
-| Android ARM 手机或平板 | 下载 [SixSeconds.apk](https://github.com/Cyranol/sixseconds/releases/latest/download/SixSeconds.apk)，打开文件按系统提示安装。 |
+| Android 7 及以上 | 下载 [Android 安装包](https://github.com/Cyranol/sixseconds/releases/latest/download/SixSeconds-Android-16K.apk)，打开文件安装。支持 ARM 手机和平板，ARM64 库已按 16 KB 对齐。 |
+| Android 5 和 6 | 下载 [旧机兼容包](https://github.com/Cyranol/sixseconds/releases/latest/download/SixSeconds.apk)。两种 APK 选一个即可。 |
 | iPhone、iPad | 用 Safari 打开[游戏](https://cyranol.github.io/sixseconds/index.html)，点“共享” → “添加到主屏幕” → “作为网页 App 打开” → “添加”。首次从主屏幕打开时保持联网，等游戏加载完成。可参照 [Apple 指南](https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/27/ios/27)。 |
 
 手机请横屏。网页版需要支持 WebGL 2 的浏览器。清理网站数据可能删除本地存档和离线缓存。浏览器、主屏幕 App 和独立安装包的进度不会自动同步。
@@ -36,7 +37,7 @@
 - `backend/` 在本机运行，负责巡逻和感知、警戒、体力、延迟、回声、机关、记录及存档。它不依赖前端。
 - `data/` 包含八张地图。`config.gd` 提供共享常量，`main.tscn` 是启动场景。
 
-导出时安装对应的 4.4 stable 导出模板。工程提供 Windows、Android、Web 三个预设。Android 发行构建需配置自己的签名密钥。Web 版请通过 HTTPS 或 localhost 提供服务，保留导出的相对路径。安装到主屏幕的 iOS 版本使用同一份 Web 构建。
+导出时安装与 Godot 版本一致的导出模板。Windows、Web 和旧机兼容包使用 4.4 stable，Android 7 及以上安装包用 4.8 stable 从同一份源码导出。Android 发行构建需配置自己的签名密钥。Web 版请通过 HTTPS 或 localhost 提供服务，保留导出的相对路径。安装到主屏幕的 iOS 版本使用同一份 Web 构建。
 
 如果自己部署 Web 版，首次打开时可让浏览器把引擎和游戏资源一起缓存。对 Godot 4.4 导出的 `index.service.worker.js` 做两处替换，部署到子目录时也能从目录首页进入已缓存的游戏。
 
@@ -45,4 +46,4 @@
 | `cache.addAll(CACHED_FILES)` | `cache.addAll(FULL_CACHE)` |
 | `cache.match(event.request)` | `cache.match(url === self.registration.scope ? CACHED_FILES[0] : event.request)` |
 
-发布版使用 [Godot 引擎](https://godotengine.org/license/)。[引擎与第三方声明](https://github.com/Cyranol/sixseconds/releases/latest/download/Godot-Notices.txt)随发行版提供。
+发布版使用 [Godot 引擎](https://godotengine.org/license/)。引擎和第三方声明随包提供，分别对应 [Godot 4.4](https://github.com/Cyranol/sixseconds/releases/latest/download/Godot-Notices.txt) 和 [Godot 4.8](https://github.com/Cyranol/sixseconds/releases/latest/download/Godot-Notices-Android-16K.txt)。
